@@ -4,10 +4,12 @@ using Microsoft.Data.SqlClient;
 // Opérations sur les comptes (dbo.Comptes) — pas de POST : un Compte n'est
 // jamais créé manuellement, uniquement résolu automatiquement (voir
 // ComptesService.ResoudreCompte) depuis une transaction ou une ligne de
-// totaux par Catégorie.
+// totaux par Catégorie. Détenteur/Société émettrice/Catégorie sont fixés à
+// la création (voir le commentaire sur le record Compte) : le PUT ne
+// permet de changer que le Numero.
 static class ComptesEndpoints
 {
-    // Enregistre les routes /api/comptes (consultation, renommage, suppression).
+    // Enregistre les routes /api/comptes (consultation, changement de numéro, suppression).
     public static void MapComptesEndpoints(this WebApplication app)
     {
         string ConnectionString() => app.Configuration.ChaineConnexionTitres(RequeteCourante.Environnement);
@@ -19,17 +21,36 @@ static class ComptesEndpoints
             return Results.Ok(comptes);
         });
 
-        app.MapPut("/api/comptes/{id:guid}", async (Guid id, CompteInput input) =>
+        app.MapPut("/api/comptes/{id:guid}", async (Guid id, CompteNumeroInput input) =>
         {
-            var (erreur, nom, detenteurNomExterne) = ComptesService.ValiderCompteInput(input);
-            if (erreur is not null)
-                return Results.BadRequest(erreur);
+            var numero = input.Numero?.Trim();
+            if (string.IsNullOrEmpty(numero))
+                return Results.BadRequest("Le numéro de compte est requis.");
+            if (numero.Length > ComptesService.LongueurMaxNumero)
+                return Results.BadRequest($"Le numéro de compte ne peut pas dépasser {ComptesService.LongueurMaxNumero} caractères.");
 
             await using var conn = new SqlConnection(ConnectionString());
+            var compte = await conn.QuerySingleOrDefaultAsync<Compte>(
+                $"SELECT {ComptesService.ColonnesCompte} FROM dbo.Comptes WHERE Id = @id", new { id });
+            if (compte is null)
+                return Results.NotFound();
+
+            // Nom entièrement recalculé à partir des valeurs existantes
+            // (jamais transmises par le client, voir CompteNumeroInput) et de
+            // ce nouveau Numero — même format qu'à la création, voir
+            // ComptesService.ResoudreCompte.
+            var nomDetenteur = compte.DetenteurId is { } detenteurId
+                ? await conn.QuerySingleOrDefaultAsync<string>("SELECT Nom FROM dbo.Societes WHERE Id = @detenteurId", new { detenteurId })
+                  ?? "(société supprimée)"
+                : compte.DetenteurNomExterne!;
+            var nomSociete = compte.SocieteEmettriceId is { } societeId
+                ? await conn.QuerySingleOrDefaultAsync<string>("SELECT Nom FROM dbo.Societes WHERE Id = @societeId", new { societeId })
+                  ?? "(société supprimée)"
+                : "(société émettrice non renseignée)";
+            var nom = $"{nomDetenteur} - {nomSociete} - {compte.Type ?? "Non catégorisé"} - {numero}";
+
             var lignes = await conn.ExecuteAsync(
-                "UPDATE dbo.Comptes SET DetenteurId = @DetenteurId, DetenteurNomExterne = @DetenteurNomExterne, " +
-                "SocieteEmettriceId = @SocieteEmettriceId, Type = @Type, Nom = @Nom, Numero = @Numero WHERE Id = @id",
-                new { id, input.DetenteurId, detenteurNomExterne, input.SocieteEmettriceId, input.Type, Nom = nom, input.Numero });
+                "UPDATE dbo.Comptes SET Nom = @nom, Numero = @numero WHERE Id = @id", new { id, nom, numero });
             return lignes > 0 ? Results.NoContent() : Results.NotFound();
         });
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Compte, Societe, Transaction } from "../../types";
+import { LONGUEUR_MAX_NUMERO_COMPTE } from "../../utils/constantes";
 import { DEVISE_PAR_DEFAUT } from "../../utils/devises";
 import { dateExcelVersIso, lireFeuilleXlsx, nombreColonne, texteColonne, valeurColonne } from "../../utils/xlsxImport";
 
@@ -107,6 +108,33 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
         const nomVendeur = texteColonne(ligne, "vendeur", "société vendeuse", "societe vendeuse");
         const vendeur = nomVendeur ? trouverSociete(nomVendeur) : undefined;
 
+        // Numéro de compte (acheteur/vendeur) : colonnes facultatives, prises
+        // en compte seulement si le détenteur correspondant est une société
+        // suivie (sinon pas de compte du tout, voir plus bas) — sans
+        // colonne ou valeur vide, numéro auto-généré par genererNumero.
+        const numeroFichierAcheteur = texteColonne(
+          ligne,
+          "numéro compte acheteur",
+          "numero compte acheteur",
+          "numéro de compte acheteur",
+          "numero de compte acheteur",
+        );
+        if (numeroFichierAcheteur.length > LONGUEUR_MAX_NUMERO_COMPTE) {
+          lignesErreurs.push(`Ligne ${numeroLigne} : numéro de compte acheteur trop long (${LONGUEUR_MAX_NUMERO_COMPTE} caractères max).`);
+          return;
+        }
+        const numeroFichierVendeur = texteColonne(
+          ligne,
+          "numéro compte vendeur",
+          "numero compte vendeur",
+          "numéro de compte vendeur",
+          "numero de compte vendeur",
+        );
+        if (numeroFichierVendeur.length > LONGUEUR_MAX_NUMERO_COMPTE) {
+          lignesErreurs.push(`Ligne ${numeroLigne} : numéro de compte vendeur trop long (${LONGUEUR_MAX_NUMERO_COMPTE} caractères max).`);
+          return;
+        }
+
         valides.push({
           acheteurId: acheteur?.id ?? null,
           acheteurNomExterne: acheteur ? null : nomAcheteur,
@@ -131,9 +159,10 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
           prixAction: nombreColonne(ligne, "prix de l'action", "prix action", "prix"),
           devise: texteColonne(ligne, "devise").trim().toUpperCase() || DEVISE_PAR_DEFAUT,
           // Une seule ligne par transaction importée (pas de colonnes "par
-          // Catégorie" dans le fichier) ; Compte : pas de colonne dédiée à
-          // l'import — se complète ensuite au besoin depuis le tableau des
-          // transactions, ou généré automatiquement à l'enregistrement.
+          // Catégorie" dans le fichier) ; Compte : pas de colonne pour en
+          // choisir un existant — se complète ensuite au besoin depuis le
+          // tableau des transactions, ou résolu/créé automatiquement à
+          // l'enregistrement (avec le numéro ci-dessous s'il doit être créé).
           lignes: [
             {
               id: "",
@@ -141,11 +170,8 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
               nombreActions,
               compteAcheteurId: null,
               compteVendeurId: null,
-              // Pas de colonne dédiée dans le fichier : numéro auto-généré si
-              // un nouveau compte doit être créé (voir genererNumero), ignoré
-              // sinon (compte déjà existant réutilisé).
-              numeroCompteAcheteur: acheteur ? genererNumero(acheteur.id, cible.id) : null,
-              numeroCompteVendeur: vendeur ? genererNumero(vendeur.id, cible.id) : null,
+              numeroCompteAcheteur: acheteur ? numeroFichierAcheteur || genererNumero(acheteur.id, cible.id) : null,
+              numeroCompteVendeur: vendeur ? numeroFichierVendeur || genererNumero(vendeur.id, cible.id) : null,
               // Calculée côté API, jamais importée.
               plusValue: null,
             },
@@ -177,10 +203,12 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
       <p className="import-hint">
         Colonnes : « Acheteur », « Cible », « Nombre d'actions » (non nul, négatif pour une vente), « Date »
         (requises) ; « Nombre de droits de vote théorique », « Nombre de droits de vote exerçable », « Catégorie »,
-        « Vendeur », « Prix de l'action », « Devise » (facultatives, EUR par défaut). « Cible » doit être
-        une société déjà importée ; « Acheteur »/« Vendeur » non reconnus sont importés tels quels comme sociétés
-        hors groupe. Les pourcentages (anciens fichiers) ne sont plus acceptés à l'import : ils sont désormais
-        calculés automatiquement à partir du nombre d'actions et du total émis par la société cible.
+        « Vendeur », « Prix de l'action », « Devise », « Numéro compte acheteur », « Numéro compte vendeur »
+        (facultatives, EUR par défaut) — ces deux derniers numéros ({LONGUEUR_MAX_NUMERO_COMPTE} caractères max) ne
+        comptent que si un nouveau compte doit être créé pour l'acheteur/le vendeur, sinon généré automatiquement.
+        « Cible » doit être une société déjà importée ; « Acheteur »/« Vendeur » non reconnus sont importés tels
+        quels comme sociétés hors groupe. Les pourcentages (anciens fichiers) ne sont plus acceptés à l'import : ils
+        sont désormais calculés automatiquement à partir du nombre d'actions et du total émis par la société cible.
       </p>
       {resultat && <p className="import-result">{resultat}</p>}
       {erreurs.length > 0 && (

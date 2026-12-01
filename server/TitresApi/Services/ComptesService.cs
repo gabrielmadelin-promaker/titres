@@ -13,19 +13,6 @@ static class ComptesService
     // LONGUEUR_MAX_NUMERO_COMPTE côté frontend (utils/constantes.ts).
     public const int LongueurMaxNumero = 8;
 
-    // Valide les champs d'un Compte (nom requis, un seul détenteur renseigné) ; renvoie le nom et le
-    // détenteur externe normalisés (espaces retirés) en plus de l'erreur éventuelle.
-    public static (string? Erreur, string? Nom, string? DetenteurNomExterne) ValiderCompteInput(CompteInput input)
-    {
-        var nom = input.Nom?.Trim();
-        if (string.IsNullOrEmpty(nom))
-            return ("Le nom du compte est requis.", null, null);
-        var detenteurNomExterne = string.IsNullOrWhiteSpace(input.DetenteurNomExterne) ? null : input.DetenteurNomExterne.Trim();
-        if ((input.DetenteurId is null) == (detenteurNomExterne is null))
-            return ("Renseignez le détenteur du compte (dans la liste, ou son nom si hors groupe).", null, null);
-        return (null, nom, detenteurNomExterne);
-    }
-
     // Résout le Compte d'un camp (acheteur ou vendeur) d'une ligne de
     // transaction, ou d'une ligne de ventilation des totaux d'une société :
     // - Si `compteIdSaisi` est renseigné, le valide (même détenteur, même

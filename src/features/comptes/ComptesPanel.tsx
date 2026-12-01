@@ -1,176 +1,59 @@
 import { Fragment, useMemo, useState } from "react";
-import type { Compte, Societe, TypeTitre } from "../../types";
-import { LONGUEUR_MAX_CATEGORIE } from "../../utils/constantes";
+import type { Compte, Societe } from "../../types";
+import { LONGUEUR_MAX_NUMERO_COMPTE } from "../../utils/constantes";
 import { basculerTri, comparerValeurs, flecheTri, type EtatTri } from "../../utils/tri";
 
 interface Props {
   societes: Societe[];
   comptes: Compte[];
-  types: TypeTitre[];
-  onUpdate: (id: string, compte: Omit<Compte, "id">) => void;
+  onUpdate: (id: string, numero: string) => void;
   onDelete: (id: string) => void;
 }
 
 type Colonne = "detenteur" | "societe" | "type" | "nom" | "numero";
 
-interface ChampsCompteProps {
-  detenteurExterne: boolean;
-  setDetenteurExterne: (v: boolean) => void;
-  detenteurId: string;
-  setDetenteurId: (v: string) => void;
-  detenteurNomExterne: string;
-  setDetenteurNomExterne: (v: string) => void;
-  societeEmettriceId: string;
-  setSocieteEmettriceId: (v: string) => void;
-  type: string;
-  setType: (v: string) => void;
-  nom: string;
-  setNom: (v: string) => void;
-  societesTriees: Societe[];
-  types: TypeTitre[];
-  idPrefix: string;
-}
-
-function ChampsCompte({
-  detenteurExterne,
-  setDetenteurExterne,
-  detenteurId,
-  setDetenteurId,
-  detenteurNomExterne,
-  setDetenteurNomExterne,
-  societeEmettriceId,
-  setSocieteEmettriceId,
-  type,
-  setType,
-  nom,
-  setNom,
-  societesTriees,
-  types,
-  idPrefix,
-}: ChampsCompteProps) {
-  return (
-    <>
-      <div className="form-field">
-        <div className="form-field-entete">
-          <label htmlFor={`${idPrefix}-detenteur`}>Détenteur</label>
-          <label className="form-field-toggle">
-            <input type="checkbox" checked={detenteurExterne} onChange={(e) => setDetenteurExterne(e.target.checked)} />
-            Hors groupe
-          </label>
-        </div>
-        {detenteurExterne ? (
-          <input
-            id={`${idPrefix}-detenteur`}
-            type="text"
-            placeholder="Nom du détenteur (hors groupe)"
-            value={detenteurNomExterne}
-            onChange={(e) => setDetenteurNomExterne(e.target.value)}
-            required
-          />
-        ) : (
-          <select id={`${idPrefix}-detenteur`} value={detenteurId} onChange={(e) => setDetenteurId(e.target.value)} required>
-            <option value="" disabled>
-              Choisir...
-            </option>
-            {societesTriees.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.nom}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-      <div className="form-field">
-        <label htmlFor={`${idPrefix}-societe`}>Société émettrice</label>
-        <select
-          id={`${idPrefix}-societe`}
-          value={societeEmettriceId}
-          onChange={(e) => setSocieteEmettriceId(e.target.value)}
-        >
-          <option value="">Non renseignée</option>
-          {societesTriees.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.nom}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="form-field">
-        <label htmlFor={`${idPrefix}-type`}>Catégorie</label>
-        <input
-          id={`${idPrefix}-type`}
-          type="text"
-          maxLength={LONGUEUR_MAX_CATEGORIE}
-          list={`${idPrefix}-types-suggestions`}
-          value={type}
-          onChange={(e) => setType(e.target.value)}
-          placeholder="Ex : Action ordinaire"
-        />
-        <datalist id={`${idPrefix}-types-suggestions`}>
-          {types.map((t) => (
-            <option key={t.id} value={t.nom} />
-          ))}
-        </datalist>
-      </div>
-      <div className="form-field">
-        <label htmlFor={`${idPrefix}-nom`}>Nom du compte</label>
-        <input id={`${idPrefix}-nom`} type="text" value={nom} onChange={(e) => setNom(e.target.value)} placeholder="Ex : Compte A1" required />
-      </div>
-    </>
-  );
-}
-
 interface LigneEditionProps {
   compte: Compte;
-  societesTriees: Societe[];
-  types: TypeTitre[];
-  onSave: (champs: Omit<Compte, "id">) => void;
+  nomDetenteur: string;
+  nomSocieteEmettrice: string;
+  onSave: (numero: string) => void;
   onCancel: () => void;
 }
 
-function LigneEdition({ compte, societesTriees, types, onSave, onCancel }: LigneEditionProps) {
-  const [detenteurExterne, setDetenteurExterne] = useState(compte.detenteurId === null);
-  const [detenteurId, setDetenteurId] = useState(compte.detenteurId ?? "");
-  const [detenteurNomExterne, setDetenteurNomExterne] = useState(compte.detenteurNomExterne ?? "");
-  const [societeEmettriceId, setSocieteEmettriceId] = useState(compte.societeEmettriceId ?? "");
-  const [type, setType] = useState(compte.type ?? "");
-  const [nom, setNom] = useState(compte.nom);
+/**
+ * Détenteur/Société émettrice/Catégorie définissent de façon permanente ce
+ * que représente un Compte (voir le commentaire sur le record Compte côté
+ * backend) : seul son Numéro reste modifiable ici, le Nom étant alors
+ * entièrement recalculé côté serveur à partir des valeurs existantes.
+ */
+function LigneEdition({ compte, nomDetenteur, nomSocieteEmettrice, onSave, onCancel }: LigneEditionProps) {
+  const [numero, setNumero] = useState(compte.numero ?? "");
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (detenteurExterne ? !detenteurNomExterne.trim() : !detenteurId) return;
-    if (!nom.trim()) return;
-    onSave({
-      detenteurId: detenteurExterne ? null : detenteurId,
-      detenteurNomExterne: detenteurExterne ? detenteurNomExterne.trim() : null,
-      societeEmettriceId: societeEmettriceId || null,
-      type: type.trim() || null,
-      nom: nom.trim(),
-      // Pas de champ dédié ici (uniquement personnalisable à la création,
-      // voir TransactionLignesEditor/ActionsParTypeEditor) : conservé tel quel.
-      numero: compte.numero,
-    });
+    if (!numero.trim()) return;
+    onSave(numero.trim());
   }
 
   return (
     <form className="form edit-row-form" onSubmit={handleSubmit}>
-      <ChampsCompte
-        detenteurExterne={detenteurExterne}
-        setDetenteurExterne={setDetenteurExterne}
-        detenteurId={detenteurId}
-        setDetenteurId={setDetenteurId}
-        detenteurNomExterne={detenteurNomExterne}
-        setDetenteurNomExterne={setDetenteurNomExterne}
-        societeEmettriceId={societeEmettriceId}
-        setSocieteEmettriceId={setSocieteEmettriceId}
-        type={type}
-        setType={setType}
-        nom={nom}
-        setNom={setNom}
-        societesTriees={societesTriees}
-        types={types}
-        idPrefix={`compte-edit-${compte.id}`}
-      />
+      <p className="form-field-na">
+        Détenteur : <strong>{nomDetenteur}</strong> · Société émettrice : <strong>{nomSocieteEmettrice}</strong> ·
+        Catégorie : <strong>{compte.type ?? "Non catégorisé"}</strong>
+        <br />
+        Fixés à la création, non modifiables ici — seul le numéro peut être changé.
+      </p>
+      <div className="form-field">
+        <label htmlFor={`compte-edit-${compte.id}-numero`}>Numéro</label>
+        <input
+          id={`compte-edit-${compte.id}-numero`}
+          type="text"
+          maxLength={LONGUEUR_MAX_NUMERO_COMPTE}
+          value={numero}
+          onChange={(e) => setNumero(e.target.value)}
+          required
+        />
+      </div>
       <div className="edit-row-actions">
         <button type="button" className="btn btn-secondary btn-small" onClick={onCancel}>
           Annuler
@@ -187,9 +70,9 @@ function LigneEdition({ compte, societesTriees, types, onSave, onCancel }: Ligne
  * Consultation et gestion des Comptes : jamais créés à la main (voir
  * ResoudreCompte côté backend — trouvés ou créés automatiquement lors
  * d'une transaction, ou de la ventilation par Catégorie des totaux d'une
- * société), seulement renommables/supprimables ici.
+ * société), seul leur numéro reste modifiable ici (supprimables sinon).
  */
-export function ComptesPanel({ societes, comptes, types, onUpdate, onDelete }: Props) {
+export function ComptesPanel({ societes, comptes, onUpdate, onDelete }: Props) {
   const [tri, setTri] = useState<EtatTri<Colonne>>({ colonne: "detenteur", sens: "asc" });
   const [ligneEditee, setLigneEditee] = useState<string | null>(null);
   const [filtreDetenteur, setFiltreDetenteur] = useState("");
@@ -371,11 +254,11 @@ export function ComptesPanel({ societes, comptes, types, onUpdate, onDelete }: P
                       <td colSpan={6}>
                         <LigneEdition
                           compte={c}
-                          societesTriees={societesTriees}
-                          types={types}
+                          nomDetenteur={nomDetenteur(c)}
+                          nomSocieteEmettrice={nomSocieteEmettrice(c)}
                           onCancel={() => setLigneEditee(null)}
-                          onSave={(champs) => {
-                            onUpdate(c.id, champs);
+                          onSave={(numero) => {
+                            onUpdate(c.id, numero);
                             setLigneEditee(null);
                           }}
                         />

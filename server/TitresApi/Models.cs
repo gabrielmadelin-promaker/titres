@@ -76,14 +76,24 @@ record TypeTitreInput(string? Nom, bool RentreDansCapital = true);
 // Regroupement nommé des titres détenus par un actionnaire, dédié à une
 // seule Société émettrice ET une seule Catégorie — voir dbo.Comptes.
 // DetenteurId/DetenteurNomExterne : même convention que pour
-// Transactions/Actions (l'un des deux, jamais les deux). Numero : le
-// segment final du Nom auto-généré ("Détenteur - Société émettrice -
-// Catégorie - Numero", voir ComptesService.ResoudreCompte), conservé à part
-// pour rester modifiable sans retaper tout le Nom — null pour un compte
-// créé avant l'introduction de ce champ (Nom reste alors inchangé).
+// Transactions/Actions (l'un des deux, jamais les deux). DetenteurId/
+// SocieteEmettriceId/Type sont fixés à la création (voir
+// ComptesService.ResoudreCompte) et jamais modifiables ensuite — les
+// Actions/TransactionLignes qui référencent ce Compte en dépendent, un
+// changement rétroactif leur réattribuerait silencieusement un autre
+// détenteur/une autre société/une autre Catégorie. Numero : le segment
+// final du Nom auto-généré ("Détenteur - Société émettrice - Catégorie -
+// Numero") — seul champ modifiable après création (voir
+// ComptesEndpoints/CompteNumeroInput, qui recalcule alors tout le Nom) —
+// null pour un compte créé avant l'introduction de ce champ (Nom reste
+// alors inchangé tant que le Numero n'est pas renseigné).
 record Compte(Guid Id, Guid? DetenteurId, string? DetenteurNomExterne, Guid? SocieteEmettriceId, string? Type, string Nom, string? Numero);
 
-record CompteInput(Guid? DetenteurId, string? DetenteurNomExterne, Guid? SocieteEmettriceId, string? Type, string? Nom, string? Numero);
+// Entrée de PUT /api/comptes/{id} : seul le Numero peut être modifié après
+// création (voir le commentaire sur Compte ci-dessus) — Nom est recalculé
+// côté serveur à partir des valeurs existantes (jamais transmis par le
+// client).
+record CompteNumeroInput(string? Numero);
 
 // Une transaction entre deux parties concernant une société cible — les
 // mouvements d'actions eux-mêmes sont dans Lignes (une transaction peut

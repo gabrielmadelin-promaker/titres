@@ -153,9 +153,9 @@ export function fetchComptes(): Promise<Compte[]> {
   return request("/comptes");
 }
 
-/** Renomme ou réaffecte un compte existant. */
-export function modifierCompte(id: string, compte: Omit<Compte, "id">): Promise<void> {
-  return request(`/comptes/${id}`, { method: "PUT", body: JSON.stringify(compte) });
+/** Change le numéro d'un compte existant — seul champ modifiable après création, le reste (détenteur, société émettrice, Catégorie, Nom) est recalculé/figé côté serveur. */
+export function modifierCompte(id: string, numero: string): Promise<void> {
+  return request(`/comptes/${id}`, { method: "PUT", body: JSON.stringify({ numero }) });
 }
 
 /** Supprime un compte. */

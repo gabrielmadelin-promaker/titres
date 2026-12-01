@@ -231,14 +231,15 @@ function App() {
     }
   }
 
-  async function modifierCompte(id: string, champs: Omit<Compte, "id">) {
-    const avant = comptes;
-    setComptes((prev) => prev.map((c) => (c.id === id ? { ...c, ...champs } : c)));
+  async function modifierCompte(id: string, numero: string) {
     try {
-      await api.modifierCompte(id, champs);
+      await api.modifierCompte(id, numero);
+      // Nom recalculé côté serveur à partir de ce nouveau numéro (voir
+      // ComptesEndpoints) : rechargé plutôt que reconstruit ici pour rester
+      // fidèle au format exact généré par l'API.
+      setComptes(await api.fetchComptes());
       setErreur(null);
     } catch (e) {
-      setComptes(avant);
       gererErreur(e, "Impossible de modifier ce compte");
     }
   }
@@ -517,15 +518,10 @@ function App() {
               <p className="subtitle-panel">
                 Regroupement nommé des titres détenus par un actionnaire, dédié à une seule Société émettrice et une
                 seule Catégorie. Jamais créés à la main : trouvés ou créés automatiquement à la saisie d'une
-                transaction ou des totaux d'une société. Renommables ou supprimables ici.
+                transaction ou des totaux d'une société. Détenteur/Société émettrice/Catégorie sont fixés à la
+                création ; seul leur numéro reste modifiable ici (ou supprimables si non référencés).
               </p>
-              <ComptesPanel
-                societes={societes}
-                comptes={comptes}
-                types={types}
-                onUpdate={modifierCompte}
-                onDelete={supprimerCompte}
-              />
+              <ComptesPanel societes={societes} comptes={comptes} onUpdate={modifierCompte} onDelete={supprimerCompte} />
             </section>
           )}
 
