@@ -1,16 +1,19 @@
 import { Fragment, useMemo, useState } from "react";
-import type { HistoriqueTotalSociete, LigneActionsParType, Societe, TypeTitre } from "../../types";
+import type { Compte, HistoriqueTotalSociete, LigneActionsParType, Societe, TypeTitre } from "../../types";
 import { DEVISE_PAR_DEFAUT, DEVISES } from "../../utils/devises";
 import { ignorerMolette } from "../../utils/dom";
 import { formatDate, formatDecimal, formatNombreActions } from "../../utils/format";
 import { basculerTri, comparerValeurs, flecheTri, type EtatTri } from "../../utils/tri";
 import { exporterXlsx } from "../../utils/xlsxExport";
 import { ActionsParTypeEditor } from "./ActionsParTypeEditor";
+import { ImportHistoriqueTotal } from "./ImportHistoriqueTotal";
 
 interface Props {
   societes: Societe[];
   historique: HistoriqueTotalSociete[];
   types: TypeTitre[];
+  /** Pour générer un numéro de compte automatique à l'import si un nouveau compte doit être créé (voir ImportHistoriqueTotal). */
+  comptes: Compte[];
   onAdd: (ligne: Omit<HistoriqueTotalSociete, "id">) => Promise<boolean>;
   onUpdate: (id: string, ligne: Omit<HistoriqueTotalSociete, "id">) => void;
   onDelete: (id: string) => void;
@@ -275,7 +278,7 @@ function LigneEdition({ ligne, societesTriees, types, onSave, onCancel, societeI
 }
 
 /** Historique des totaux émis (DV théorique/exerçable + ventilation par Catégorie) d'une ou toutes les sociétés. */
-export function HistoriqueTotauxPanel({ societes, historique, types, onAdd, onUpdate, onDelete, societeIdVerrouille }: Props) {
+export function HistoriqueTotauxPanel({ societes, historique, types, comptes, onAdd, onUpdate, onDelete, societeIdVerrouille }: Props) {
   const [tri, setTri] = useState<EtatTri<Colonne>>({ colonne: "societe", sens: "asc" });
   const [filtreSocieteId, setFiltreSocieteId] = useState("");
   const [ligneEditee, setLigneEditee] = useState<string | null>(null);
@@ -346,6 +349,7 @@ export function HistoriqueTotauxPanel({ societes, historique, types, onAdd, onUp
         societeIdVerrouille={societeIdVerrouille}
         derniereLigne={derniereLigne}
       />
+      {societeIdVerrouille && <ImportHistoriqueTotal societeId={societeIdVerrouille} comptes={comptes} onImport={onAdd} />}
 
       <h3>Historique</h3>
       <div className="table-toolbar">

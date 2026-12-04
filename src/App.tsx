@@ -465,6 +465,7 @@ function App() {
                 historiqueTotaux={historiqueTotaux}
                 transactions={transactions}
                 types={types}
+                comptes={comptes}
                 onDelete={supprimerSociete}
                 onUpdate={modifierSociete}
                 onAddHistoriqueTotal={ajouterHistoriqueTotal}

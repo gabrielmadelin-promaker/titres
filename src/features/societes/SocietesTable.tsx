@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
-import type { HistoriqueTotalSociete, Societe, Transaction, TypeTitre } from "../../types";
+import type { Compte, HistoriqueTotalSociete, Societe, Transaction, TypeTitre } from "../../types";
 import { formatDecimal, formatNombreActions, formatPourcentage } from "../../utils/format";
 import { valeurGlobale } from "../../utils/participations";
 import { PAYS } from "../../utils/pays";
@@ -12,6 +12,8 @@ interface Props {
   historiqueTotaux: HistoriqueTotalSociete[];
   transactions: Transaction[];
   types: TypeTitre[];
+  /** Pour générer un numéro de compte automatique à l'import des totaux (voir ImportHistoriqueTotal). */
+  comptes: Compte[];
   onDelete: (id: string) => void;
   onUpdate: (id: string, champs: Omit<Societe, "id">) => void;
   onAddHistoriqueTotal: (ligne: Omit<HistoriqueTotalSociete, "id">) => Promise<boolean>;
@@ -234,6 +236,7 @@ export function SocietesTable({
   historiqueTotaux,
   transactions,
   types,
+  comptes,
   onDelete,
   onUpdate,
   onAddHistoriqueTotal,
@@ -400,6 +403,7 @@ export function SocietesTable({
                         societes={societes}
                         historique={historiqueTotaux}
                         types={types}
+                        comptes={comptes}
                         societeIdVerrouille={l.societe.id}
                         onAdd={onAddHistoriqueTotal}
                         onUpdate={onUpdateHistoriqueTotal}
