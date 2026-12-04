@@ -3,7 +3,14 @@ import type { Compte, Societe, Transaction } from "../../types";
 import { LONGUEUR_MAX_NUMERO_COMPTE } from "../../utils/constantes";
 import { DEVISE_PAR_DEFAUT } from "../../utils/devises";
 import { exporterModeleXlsx } from "../../utils/xlsxExport";
-import { dateExcelVersIso, lireFeuilleXlsx, nombreColonne, texteColonne, valeurColonne } from "../../utils/xlsxImport";
+import {
+  dateExcelVersIso,
+  lireFeuilleXlsx,
+  nombreColonne,
+  texteColonne,
+  valeurColonne,
+  type RowObject,
+} from "../../utils/xlsxImport";
 
 interface Props {
   societes: Societe[];
@@ -30,7 +37,26 @@ const COLONNES_MODELE = [
   "Numéro compte vendeur",
 ];
 
-/** Bouton d'import en masse de transactions depuis un fichier .xlsx. */
+interface GroupeTransaction {
+  acheteurId: string | null;
+  acheteurNomExterne: string | null;
+  cibleId: string;
+  date: string;
+  vendeurId: string | null;
+  vendeurNomExterne: string | null;
+  /** Champs partagés (Prix/Devise/droits de vote) lus sur cette première ligne du groupe. */
+  premiere: RowObject;
+  lignesBrutes: { ligne: RowObject; numeroLigne: number }[];
+}
+
+/**
+ * Bouton d'import en masse de transactions depuis un fichier .xlsx — une
+ * transaction par couple (Acheteur, Cible, Date, Vendeur), avec autant de
+ * lignes que de lignes du fichier partageant ce couple (une Catégorie par
+ * ligne, comme une transaction saisie à la main peut porter sur plusieurs
+ * Catégories à la fois). Prix/Devise/droits de vote sont partagés pour
+ * toute la transaction, lus sur la première ligne du groupe.
+ */
 export function ImportTransactions({ societes, comptes, onImport }: Props) {
   const [enCours, setEnCours] = useState(false);
   const [resultat, setResultat] = useState<string | null>(null);
@@ -51,29 +77,15 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
     setErreurs([]);
 
     try {
-      const lignes = await lireFeuilleXlsx(fichier);
-      const valides: Omit<Transaction, "id">[] = [];
+      const lignesFichier = await lireFeuilleXlsx(fichier);
       const lignesErreurs: string[] = [];
 
-      // Le fichier importé ne porte pas de colonne "Numéro de compte" (requis
-      // à la création manuelle, voir TransactionLignesEditor) : pour ne pas
-      // bloquer l'import en masse, on génère ici le même numéro
-      // auto-incrémenté qu'avant que ce champ ne devienne obligatoire côté
-      // saisie manuelle (le rang du compte parmi ceux déjà existants pour ce
-      // détenteur et cette société) — incrémenté localement (propre à cet
-      // import) pour rester correct même si plusieurs lignes de CE fichier
-      // créent chacune un nouveau compte pour le même détenteur/société.
-      const rangsGeneres = new Map<string, number>();
-      function genererNumero(detenteurId: string, societeId: string): string {
-        const cle = `${detenteurId}|${societeId}`;
-        const rang =
-          rangsGeneres.get(cle) ??
-          comptes.filter((c) => c.detenteurId === detenteurId && c.societeEmettriceId === societeId).length;
-        rangsGeneres.set(cle, rang + 1);
-        return String(rang + 1);
-      }
+      // Regroupe les lignes du fichier par (Acheteur, Cible, Date, Vendeur) :
+      // une transaction par groupe, une Catégorie par ligne du groupe.
+      const ordre: string[] = [];
+      const groupes = new Map<string, GroupeTransaction>();
 
-      lignes.forEach((ligne, i) => {
+      lignesFichier.forEach((ligne, i) => {
         const numeroLigne = i + 2;
         const nomAcheteur = texteColonne(ligne, "acheteur", "société acheteuse", "societe acheteuse");
         const nomCible = texteColonne(ligne, "cible", "société cible", "societe cible");
@@ -97,22 +109,6 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
           return;
         }
 
-        const nombreActions = nombreColonne(ligne, "nombre d'actions", "nombre actions");
-        if (nombreActions === null || nombreActions === 0) {
-          // Pas de conversion automatique depuis un ancien fichier en %
-          // (pas de dénominateur fiable au moment de l'import) : message
-          // explicite plutôt qu'un simple "champ manquant" si c'est le cas.
-          const ancienCapital = valeurColonne(ligne, "capital", "pourcentage", "%", "pct");
-          if (ancienCapital !== undefined && ancienCapital !== "") {
-            lignesErreurs.push(
-              `Ligne ${numeroLigne} : colonne « Capital (%) » détectée mais plus acceptée à l'import — renseignez « Nombre d'actions » (aucune conversion automatique possible sans le nombre total émis par la société cible).`,
-            );
-          } else {
-            lignesErreurs.push(`Ligne ${numeroLigne} : nombre d'actions invalide ou manquant (requis, non nul).`);
-          }
-          return;
-        }
-
         const dateBrute = valeurColonne(ligne, "date");
         const date = dateExcelVersIso(dateBrute);
         if (!date) {
@@ -125,76 +121,144 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
         const nomVendeur = texteColonne(ligne, "vendeur", "société vendeuse", "societe vendeuse");
         const vendeur = nomVendeur ? trouverSociete(nomVendeur) : undefined;
 
-        // Numéro de compte (acheteur/vendeur) : colonnes facultatives, prises
-        // en compte seulement si le détenteur correspondant est une société
-        // suivie (sinon pas de compte du tout, voir plus bas) — sans
-        // colonne ou valeur vide, numéro auto-généré par genererNumero.
-        const numeroFichierAcheteur = texteColonne(
-          ligne,
-          "numéro compte acheteur",
-          "numero compte acheteur",
-          "numéro de compte acheteur",
-          "numero de compte acheteur",
-        );
-        if (numeroFichierAcheteur.length > LONGUEUR_MAX_NUMERO_COMPTE) {
-          lignesErreurs.push(`Ligne ${numeroLigne} : numéro de compte acheteur trop long (${LONGUEUR_MAX_NUMERO_COMPTE} caractères max).`);
-          return;
+        const cle = [
+          acheteur?.id ?? `ext:${nomAcheteur.trim().toLowerCase()}`,
+          cible.id,
+          date,
+          vendeur?.id ?? (nomVendeur ? `ext:${nomVendeur.trim().toLowerCase()}` : ""),
+        ].join("|");
+
+        let groupe = groupes.get(cle);
+        if (!groupe) {
+          groupe = {
+            acheteurId: acheteur?.id ?? null,
+            acheteurNomExterne: acheteur ? null : nomAcheteur,
+            cibleId: cible.id,
+            date,
+            vendeurId: vendeur?.id ?? null,
+            vendeurNomExterne: nomVendeur && !vendeur ? nomVendeur : null,
+            premiere: ligne,
+            lignesBrutes: [],
+          };
+          groupes.set(cle, groupe);
+          ordre.push(cle);
         }
-        const numeroFichierVendeur = texteColonne(
-          ligne,
-          "numéro compte vendeur",
-          "numero compte vendeur",
-          "numéro de compte vendeur",
-          "numero de compte vendeur",
-        );
-        if (numeroFichierVendeur.length > LONGUEUR_MAX_NUMERO_COMPTE) {
-          lignesErreurs.push(`Ligne ${numeroLigne} : numéro de compte vendeur trop long (${LONGUEUR_MAX_NUMERO_COMPTE} caractères max).`);
-          return;
+        groupe.lignesBrutes.push({ ligne, numeroLigne });
+      });
+
+      // Le fichier importé ne porte pas de colonne "Numéro de compte" dédiée
+      // à chaque éventuel nouveau Compte (requis à la création manuelle, voir
+      // TransactionLignesEditor) : pour ne pas bloquer l'import en masse, on
+      // génère ici le même numéro auto-incrémenté qu'avant que ce champ ne
+      // devienne obligatoire côté saisie manuelle (le rang du compte parmi
+      // ceux déjà existants pour ce détenteur et cette société) —
+      // incrémenté localement (propre à cet import) pour rester correct même
+      // si plusieurs lignes de CE fichier créent chacune un nouveau compte
+      // pour le même détenteur/société.
+      const rangsGeneres = new Map<string, number>();
+      function genererNumero(detenteurId: string, societeId: string): string {
+        const cle = `${detenteurId}|${societeId}`;
+        const rang =
+          rangsGeneres.get(cle) ??
+          comptes.filter((c) => c.detenteurId === detenteurId && c.societeEmettriceId === societeId).length;
+        rangsGeneres.set(cle, rang + 1);
+        return String(rang + 1);
+      }
+
+      const valides: Omit<Transaction, "id">[] = [];
+      for (const cle of ordre) {
+        const groupe = groupes.get(cle)!;
+        const { premiere } = groupe;
+
+        const lignesTransaction: Transaction["lignes"] = [];
+        for (const { ligne, numeroLigne } of groupe.lignesBrutes) {
+          const nombreActions = nombreColonne(ligne, "nombre d'actions", "nombre actions");
+          if (nombreActions === null || nombreActions === 0) {
+            // Pas de conversion automatique depuis un ancien fichier en %
+            // (pas de dénominateur fiable au moment de l'import) : message
+            // explicite plutôt qu'un simple "champ manquant" si c'est le cas.
+            const ancienCapital = valeurColonne(ligne, "capital", "pourcentage", "%", "pct");
+            if (ancienCapital !== undefined && ancienCapital !== "") {
+              lignesErreurs.push(
+                `Ligne ${numeroLigne} : colonne « Capital (%) » détectée mais plus acceptée à l'import — renseignez « Nombre d'actions » (aucune conversion automatique possible sans le nombre total émis par la société cible).`,
+              );
+            } else {
+              lignesErreurs.push(`Ligne ${numeroLigne} : nombre d'actions invalide ou manquant (requis, non nul).`);
+            }
+            continue;
+          }
+
+          // Numéro de compte (acheteur/vendeur) : colonnes facultatives,
+          // prises en compte seulement si le détenteur correspondant est une
+          // société suivie (sinon pas de compte du tout) — sans colonne ou
+          // valeur vide, numéro auto-généré par genererNumero.
+          const numeroFichierAcheteur = texteColonne(
+            ligne,
+            "numéro compte acheteur",
+            "numero compte acheteur",
+            "numéro de compte acheteur",
+            "numero de compte acheteur",
+          );
+          if (numeroFichierAcheteur.length > LONGUEUR_MAX_NUMERO_COMPTE) {
+            lignesErreurs.push(`Ligne ${numeroLigne} : numéro de compte acheteur trop long (${LONGUEUR_MAX_NUMERO_COMPTE} caractères max).`);
+            continue;
+          }
+          const numeroFichierVendeur = texteColonne(
+            ligne,
+            "numéro compte vendeur",
+            "numero compte vendeur",
+            "numéro de compte vendeur",
+            "numero de compte vendeur",
+          );
+          if (numeroFichierVendeur.length > LONGUEUR_MAX_NUMERO_COMPTE) {
+            lignesErreurs.push(`Ligne ${numeroLigne} : numéro de compte vendeur trop long (${LONGUEUR_MAX_NUMERO_COMPTE} caractères max).`);
+            continue;
+          }
+
+          lignesTransaction.push({
+            id: "",
+            categorie: texteColonne(ligne, "catégorie", "categorie") || null,
+            nombreActions,
+            compteAcheteurId: null,
+            compteVendeurId: null,
+            numeroCompteAcheteur: groupe.acheteurId ? numeroFichierAcheteur || genererNumero(groupe.acheteurId, groupe.cibleId) : null,
+            numeroCompteVendeur: groupe.vendeurId ? numeroFichierVendeur || genererNumero(groupe.vendeurId, groupe.cibleId) : null,
+            // Calculée côté API, jamais importée.
+            plusValue: null,
+          });
+        }
+
+        if (lignesTransaction.length === 0) {
+          lignesErreurs.push(`« ${groupe.acheteurNomExterne ?? groupe.acheteurId} » / « ${groupe.date} » : aucune ligne valide, transaction ignorée.`);
+          continue;
         }
 
         valides.push({
-          acheteurId: acheteur?.id ?? null,
-          acheteurNomExterne: acheteur ? null : nomAcheteur,
-          cibleId: cible.id,
-          date,
+          acheteurId: groupe.acheteurId,
+          acheteurNomExterne: groupe.acheteurNomExterne,
+          cibleId: groupe.cibleId,
+          date: groupe.date,
           nombreDroitVoteTheorique: nombreColonne(
-            ligne,
+            premiere,
             "nombre de droits de vote théorique",
             "nombre de droits de vote theorique",
             "nombre dv théorique",
             "nombre dv theorique",
           ),
           nombreDroitVoteExercable: nombreColonne(
-            ligne,
+            premiere,
             "nombre de droits de vote exerçable",
             "nombre de droits de vote exercable",
             "nombre dv exerçable",
             "nombre dv exercable",
           ),
-          vendeurId: vendeur?.id ?? null,
-          vendeurNomExterne: nomVendeur && !vendeur ? nomVendeur : null,
-          prixAction: nombreColonne(ligne, "prix de l'action", "prix action", "prix"),
-          devise: texteColonne(ligne, "devise").trim().toUpperCase() || DEVISE_PAR_DEFAUT,
-          // Une seule ligne par transaction importée (pas de colonnes "par
-          // Catégorie" dans le fichier) ; Compte : pas de colonne pour en
-          // choisir un existant — se complète ensuite au besoin depuis le
-          // tableau des transactions, ou résolu/créé automatiquement à
-          // l'enregistrement (avec le numéro ci-dessous s'il doit être créé).
-          lignes: [
-            {
-              id: "",
-              categorie: texteColonne(ligne, "catégorie", "categorie") || null,
-              nombreActions,
-              compteAcheteurId: null,
-              compteVendeurId: null,
-              numeroCompteAcheteur: acheteur ? numeroFichierAcheteur || genererNumero(acheteur.id, cible.id) : null,
-              numeroCompteVendeur: vendeur ? numeroFichierVendeur || genererNumero(vendeur.id, cible.id) : null,
-              // Calculée côté API, jamais importée.
-              plusValue: null,
-            },
-          ],
+          vendeurId: groupe.vendeurId,
+          vendeurNomExterne: groupe.vendeurNomExterne,
+          prixAction: nombreColonne(premiere, "prix de l'action", "prix action", "prix"),
+          devise: texteColonne(premiere, "devise").trim().toUpperCase() || DEVISE_PAR_DEFAUT,
+          lignes: lignesTransaction,
         });
-      });
+      }
 
       if (valides.length === 0 && lignesErreurs.length === 0) {
         setErreurs(["Aucune colonne « Acheteur »/« Cible » reconnue, ou fichier vide."]);
@@ -232,6 +296,8 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
         « Vendeur », « Prix de l'action », « Devise », « Numéro compte acheteur », « Numéro compte vendeur »
         (facultatives, EUR par défaut) — ces deux derniers numéros ({LONGUEUR_MAX_NUMERO_COMPTE} caractères max) ne
         comptent que si un nouveau compte doit être créé pour l'acheteur/le vendeur, sinon généré automatiquement.
+        Une transaction par couple Acheteur/Cible/Date/Vendeur : plusieurs lignes du fichier avec le même couple
+        forment une seule transaction à plusieurs Catégories (Prix/Devise/droits de vote lus sur sa première ligne).
         « Cible » doit être une société déjà importée ; « Acheteur »/« Vendeur » non reconnus sont importés tels
         quels comme sociétés hors groupe. Les pourcentages (anciens fichiers) ne sont plus acceptés à l'import : ils
         sont désormais calculés automatiquement à partir du nombre d'actions et du total émis par la société cible.

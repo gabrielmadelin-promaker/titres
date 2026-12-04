@@ -5,7 +5,7 @@ import { SessionExpireeError } from "./api/auth";
 import { effacerEnvironnement, lireEnvironnement, type Environnement } from "./api/environnement";
 import { SelecteurEnvironnement } from "./features/auth/SelecteurEnvironnement";
 import { ComptesPanel } from "./features/comptes/ComptesPanel";
-import { ImportSocietes } from "./features/societes/ImportSocietes";
+import { ImportSocietes, type CandidatSociete } from "./features/societes/ImportSocietes";
 import { ImportTransactions } from "./features/transactions/ImportTransactions";
 import { LoginForm } from "./features/auth/LoginForm";
 import { Modal } from "./components/Modal";
@@ -327,22 +327,43 @@ function App() {
     }
   }
 
-  async function importerSocietes(candidats: Omit<Societe, "id">[]) {
-    const creees: Societe[] = [];
+  async function importerSocietes(candidats: CandidatSociete[]) {
+    const societesCreees: Societe[] = [];
+    const historiqueCree: HistoriqueTotalSociete[] = [];
     const erreursImport: string[] = [];
-    for (const candidat of candidats) {
+    for (const { societe, totaux } of candidats) {
+      let creee: Societe;
       try {
-        creees.push(await api.creerSociete(candidat));
+        creee = await api.creerSociete(societe);
+        societesCreees.push(creee);
       } catch (e) {
         if (e instanceof SessionExpireeError) {
           seDeconnecterLocal();
           break;
         }
-        erreursImport.push(`« ${candidat.nom} » : ${messageErreur(e)}`);
+        erreursImport.push(`« ${societe.nom} » : ${messageErreur(e)}`);
+        continue;
+      }
+      if (totaux) {
+        try {
+          historiqueCree.push(await api.creerHistoriqueTotal({ ...totaux, societeId: creee.id }));
+        } catch (e) {
+          if (e instanceof SessionExpireeError) {
+            seDeconnecterLocal();
+            break;
+          }
+          erreursImport.push(`« ${societe.nom} » créée, mais totaux non importés : ${messageErreur(e)}`);
+        }
       }
     }
-    if (creees.length > 0) setSocietes((prev) => [...prev, ...creees]);
-    return { ajoutees: creees.length, erreurs: erreursImport };
+    if (societesCreees.length > 0) setSocietes((prev) => [...prev, ...societesCreees]);
+    if (historiqueCree.length > 0) {
+      setHistoriqueTotaux((prev) => [...prev, ...historiqueCree]);
+      // Un Compte peut avoir été créé pour une nouvelle Catégorie (voir
+      // ComptesService.AssurerComptesParType) : la liste locale doit être rechargée.
+      await rechargerTitresEtComptes();
+    }
+    return { ajoutees: societesCreees.length, erreurs: erreursImport };
   }
 
   async function importerTransactions(candidates: Omit<Transaction, "id">[]) {
