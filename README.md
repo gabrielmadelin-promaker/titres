@@ -1,27 +1,39 @@
 # Calcul des titres
 
-Application de suivi des transactions d'actions entre sociétés et de la
-structure actionnariale qui en découle.
+Application de suivi des transactions d'actions entre sociétés, de la
+structure actionnariale qui en découle, et du calcul FIFO des plus-values.
 
 ## Fonctionnalités
 
-- **Sociétés** : liste des sociétés.
-- **Transactions** : historique des achats d'actions — une société achète un
-  pourcentage du capital d'une autre société, à une date donnée.
-- **Participations** : qui détient combien du capital de qui, transactions
-  cumulées.
-- **Visualisation** : organigramme façon document corporate de la structure
-  actionnariale (fonctionnalité conservée dans le code, retirée pour
-  l'instant de la navigation).
-- **Utilisateurs** : authentification temporaire (email + mot de passe à 10
-  caractères généré automatiquement, en attendant le SSO) — toute
-  l'application est derrière la connexion.
+- **Sociétés** — fiche (ISIN, code mnémonique, pays, siège social, SIREN,
+  LEI) et totaux émis par Catégorie (quantité, valeur nominale, devise),
+  historisés par date d'effet. Import/export .xlsx (modèle téléchargeable).
+- **Transactions** — achats/ventes d'actions entre sociétés (ou tiers hors
+  groupe), une ou plusieurs Catégories par transaction, plus-value calculée
+  automatiquement (FIFO). Import/export .xlsx (modèle téléchargeable ;
+  numéro de compte optionnel dans le fichier).
+- **Comptes** — regroupement des titres par (détenteur, société émettrice,
+  Catégorie), résolus ou créés automatiquement à la saisie, jamais à la
+  main. Détenteur/société/Catégorie fixés à la création ; seul le numéro
+  reste modifiable ensuite. Filtres par colonne.
+- **Actionnariat** — participations directes et indirectes (chemins), %
+  Capital/droits de vote, détail par compte reconstitué à une date choisie
+  ("Situation au").
+- **Administration** (réservé au rôle DSI pour "Utilisateurs") : Catégories
+  de titres, Compteur FIFO (lots), Plus-values, Utilisateurs.
+- **Authentification** — email + mot de passe généré (10 caractères), en
+  attendant un SSO.
+- **Multi-environnement** — un écran avant la connexion pour choisir
+  `TITRA_DEV` / `TITRA_RECETTE` / `TITRA_PROD`, chacun sa propre base de
+  données sur le même serveur SQL.
 
-Architecture : un frontend statique (React/Vite, ce dépôt à la racine),
-servi par IIS, qui appelle une API .NET (`server/TitresApi`) sur le port
-`8091` ; l'API lit/écrit dans une base SQL Server (schéma dans
-`sql/schema.sql`). Les données ne sont plus dans le `localStorage` du
-navigateur — elles sont partagées entre tous les utilisateurs, en base.
+## Architecture
+
+Frontend React/Vite (statique, ce dépôt), servi par IIS, qui appelle une API
+ASP.NET Core (`server/TitresApi`) sur le port `8091` ; l'API lit/écrit dans
+SQL Server (schéma : `sql/schema.sql`). Rien en `localStorage` à part le
+jeton de session et l'environnement choisi — toutes les données métier sont
+partagées en base.
 
 ## Développement
 
@@ -39,9 +51,11 @@ cd server/TitresApi
 dotnet run       # écoute sur http://localhost:8091
 ```
 
-Créez `server/TitresApi/appsettings.Development.json` (non commité) avec
-une chaîne de connexion vers une base de dev — voir la structure de
-`appsettings.Production.json.example`.
+Créez `server/TitresApi/appsettings.Development.json` (non commité) avec une
+chaîne de connexion — voir la structure de
+`appsettings.Production.json.example`. Le nom de base indiqué (`Database=`)
+n'a pas d'effet réel : il est toujours remplacé à l'exécution par
+l'environnement choisi côté client (voir `Services/Environnements.cs`).
 
 ## Déploiement
 
@@ -58,24 +72,23 @@ Marche à suivre détaillée (création de la base SQL, du site IIS, du service
 Windows pour l'API, ouverture des ports pare-feu) : voir le runbook fourni
 séparément. En résumé, sur le serveur :
 
-1. L'application fonctionne avec 3 environnements, chacun sa propre base de
-   données sur le même serveur SQL Server, choisi par l'utilisateur avant de
-   se connecter : `TITRA_DEV`, `TITRA_RECETTE`, `TITRA_PROD` (voir
-   `server/TitresApi/Services/Environnements.cs`). Exécuter `sql/schema.sql`
-   séparément sur chacune de ces 3 bases (le script crée la base elle-même,
-   les tables, le compte applicatif `titres_app`). Toute l'application étant
-   derrière la connexion, décommentez et complétez (email) le bloc de fin de
-   fichier pour créer le tout premier compte de chaque environnement — sans
-   lui, impossible de se connecter pour en créer d'autres depuis l'écran
-   "Utilisateurs".
+1. Exécuter `sql/schema.sql` séparément sur chacune des 3 bases de
+   l'application (une base par environnement, même serveur SQL Server) :
+   `TITRA_DEV`, `TITRA_RECETTE`, `TITRA_PROD` (le script crée la base
+   elle-même, les tables, le compte applicatif `titres_app`). Toute
+   l'application étant derrière la connexion, décommentez et complétez
+   (email) le bloc de fin de fichier pour créer le tout premier compte de
+   chaque environnement — sans lui, impossible de se connecter pour en
+   créer d'autres depuis l'écran "Utilisateurs".
 2. Télécharger et extraire le zip de la branche `iis-dist` dans le dossier
    du site IIS (port `8090`).
 3. Télécharger et extraire le zip de la branche `api-dist` quelque part sur
-   le serveur, créer `appsettings.Production.json` à côté de `TitresApi.exe`
-   (voir `server/TitresApi/appsettings.Production.json.example`) avec la
-   chaîne de connexion réelle, puis l'enregistrer comme service Windows
-   (port `8091`). Les cours de clôture sur l'écran Sociétés (Yahoo Finance)
-   ne nécessitent aucune clé à configurer.
+   le serveur, créer `appsettings.Production.json` à côté de
+   `TitresApi.exe` (voir `server/TitresApi/appsettings.Production.json.example`)
+   avec la chaîne de connexion réelle — une seule chaîne pour les 3
+   environnements, le nom de la base est substitué automatiquement par
+   l'API selon l'environnement choisi — puis l'enregistrer comme service
+   Windows (port `8091`).
 4. Ouvrir les ports `8090` et `8091` dans le pare-feu Windows si besoin
    d'un accès depuis d'autres postes.
 
