@@ -185,17 +185,3 @@ export interface Titre {
   /** Transaction à l'origine de l'état actuel de ce lot. */
   transactionOrigineId: string | null;
 }
-
-/**
- * Cours de clôture de la veille d'une Société cotée, via Yahoo Finance
- * (voir CoursService côté serveur) — codeMnemonique doit être au format
- * Yahoo Finance (symbole + suffixe de marché, ex. "MC.PA", "ASML.AS" ; pas
- * de suffixe pour les valeurs US, ex. "AAPL"). clotureVeille et date sont
- * null en cas d'erreur (voir erreur).
- */
-export interface CoursCloture {
-  codeMnemonique: string;
-  clotureVeille: number | null;
-  date: string | null;
-  erreur: string | null;
-}

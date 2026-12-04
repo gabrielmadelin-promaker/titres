@@ -1,6 +1,5 @@
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
-import * as api from "../../api/client";
-import type { CoursCloture, HistoriqueTotalSociete, Societe, Transaction, TypeTitre } from "../../types";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
+import type { HistoriqueTotalSociete, Societe, Transaction, TypeTitre } from "../../types";
 import { formatDecimal, formatNombreActions, formatPourcentage } from "../../utils/format";
 import { valeurGlobale } from "../../utils/participations";
 import { PAYS } from "../../utils/pays";
@@ -20,13 +19,10 @@ interface Props {
   onDeleteHistoriqueTotal: (id: string) => void;
 }
 
-/** Une ligne affichée dans le tableau : la Société, et toutes les valeurs dérivées (totaux, %, cours). */
+/** Une ligne affichée dans le tableau : la Société, et toutes les valeurs dérivées (totaux, %). */
 interface LigneAffichee {
   societe: Societe;
   totalActions: number | null;
-  cloturePrecedente: number | null;
-  coursErreur: string | null;
-  valorisation: number | null;
   dvTheoriqueTotal: number | null;
   dvExercableTotal: number | null;
   capital: number | null;
@@ -45,8 +41,6 @@ type ColonneId =
   | "siren"
   | "lei"
   | "totalActions"
-  | "cloturePrecedente"
-  | "valorisation"
   | "dvTheoriqueTotal"
   | "dvExercableTotal"
   | "capital"
@@ -93,25 +87,6 @@ const COLONNES: ColonneDef[] = [
     afficher: (l) => (l.totalActions === null ? "—" : formatNombreActions(l.totalActions)),
   },
   {
-    id: "cloturePrecedente",
-    label: "Clôture veille",
-    num: true,
-    valeur: (l) => l.cloturePrecedente,
-    afficher: (l) =>
-      l.cloturePrecedente === null ? (
-        <span title={l.coursErreur ?? "Code mnémonique non renseigné."}>—</span>
-      ) : (
-        formatDecimal(l.cloturePrecedente)
-      ),
-  },
-  {
-    id: "valorisation",
-    label: "Valorisation (actions × clôture veille)",
-    num: true,
-    valeur: (l) => l.valorisation,
-    afficher: (l) => (l.valorisation === null ? "—" : formatDecimal(l.valorisation)),
-  },
-  {
     id: "dvTheoriqueTotal",
     label: "Total DV théorique",
     num: true,
@@ -151,12 +126,6 @@ const COLONNES: ColonneDef[] = [
 
 const CLE_COLONNES_VISIBLES = "titres_societes_colonnes_visibles";
 
-// Masquées par défaut tant que l'accès réseau sortant vers Yahoo Finance
-// n'est pas ouvert sur le serveur (pare-feu) : sans lui, ces deux colonnes
-// n'affichent que des "—". L'utilisateur peut les réafficher lui-même via
-// les cases à cocher, ce choix est alors mémorisé comme les autres.
-const COLONNES_MASQUEES_PAR_DEFAUT: ColonneId[] = ["cloturePrecedente", "valorisation"];
-
 function lireColonnesVisibles(): Set<ColonneId> {
   try {
     const brut = localStorage.getItem(CLE_COLONNES_VISIBLES);
@@ -164,7 +133,7 @@ function lireColonnesVisibles(): Set<ColonneId> {
   } catch {
     // Stockage indisponible (navigation privée...) : repli sur le défaut ci-dessous.
   }
-  return new Set(COLONNES.map((c) => c.id).filter((id) => !COLONNES_MASQUEES_PAR_DEFAUT.includes(id)));
+  return new Set(COLONNES.map((c) => c.id));
 }
 
 function ecrireColonnesVisibles(colonnes: Set<ColonneId>) {
@@ -221,8 +190,7 @@ function SocieteEditRow({ societe, onSave, onCancel }: SocieteEditRowProps) {
           type="text"
           value={codeMnemonique}
           onChange={(e) => setCodeMnemonique(e.target.value)}
-          placeholder="Ex : MC.PA (Yahoo Finance)"
-          title="Pour la colonne Clôture veille (Yahoo Finance) : symbole + suffixe de marché, ex. MC.PA, ASML.AS (pas de suffixe pour les valeurs US, ex. AAPL)."
+          placeholder="Ex : MC.PA"
         />
       </div>
       <div className="form-field">
@@ -276,7 +244,6 @@ export function SocietesTable({
   const [ligneEditee, setLigneEditee] = useState<string | null>(null);
   const [totauxOuverts, setTotauxOuverts] = useState<string | null>(null);
   const [colonnesVisibles, setColonnesVisibles] = useState<Set<ColonneId>>(lireColonnesVisibles);
-  const [coursParCode, setCoursParCode] = useState<Map<string, CoursCloture>>(new Map());
 
   function basculerColonne(id: ColonneId) {
     setColonnesVisibles((prev) => {
@@ -288,48 +255,13 @@ export function SocietesTable({
     });
   }
 
-  // Un seul appel groupé (Yahoo Finance, via le serveur) pour tous les codes
-  // mnémoniques renseignés — pas un par Société, quel que soit le nombre de
-  // lignes du tableau.
-  const codesMnemoniques = useMemo(
-    () => [...new Set(societes.map((s) => s.codeMnemonique?.trim()).filter((c): c is string => !!c))].sort(),
-    [societes],
-  );
-  const cleCodes = codesMnemoniques.join(",");
-
-  useEffect(() => {
-    if (codesMnemoniques.length === 0) {
-      setCoursParCode(new Map());
-      return;
-    }
-    let annule = false;
-    api
-      .fetchCoursCloture(codesMnemoniques)
-      .then((cours) => {
-        if (!annule) setCoursParCode(new Map(cours.map((c) => [c.codeMnemonique, c])));
-      })
-      .catch(() => {
-        // Sans conséquence pour le reste du tableau : les cellules Clôture
-        // veille/Valorisation restent simplement à "—" pour cette session.
-      });
-    return () => {
-      annule = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleCodes]);
-
   const lignes = useMemo<LigneAffichee[]>(
     () =>
       societes.map((s) => {
         const totalActions = valeurGlobale(s.id, transactions, "nombreActions", historiqueTotaux, types);
-        const cours = s.codeMnemonique ? coursParCode.get(s.codeMnemonique.trim()) : undefined;
-        const cloturePrecedente = cours?.clotureVeille ?? null;
         return {
           societe: s,
           totalActions,
-          cloturePrecedente,
-          coursErreur: cours?.erreur ?? null,
-          valorisation: totalActions !== null && cloturePrecedente !== null ? totalActions * cloturePrecedente : null,
           dvTheoriqueTotal: valeurGlobale(s.id, transactions, "nombreDroitVoteTheorique", historiqueTotaux, types),
           dvExercableTotal: valeurGlobale(s.id, transactions, "nombreDroitVoteExercable", historiqueTotaux, types),
           capital: valeurGlobale(s.id, transactions, "capital", historiqueTotaux, types),
@@ -337,7 +269,7 @@ export function SocietesTable({
           dvExercable: valeurGlobale(s.id, transactions, "droitVoteExercable", historiqueTotaux, types),
         };
       }),
-    [societes, transactions, historiqueTotaux, types, coursParCode],
+    [societes, transactions, historiqueTotaux, types],
   );
 
   const colonnesAffichees = COLONNES.filter((c) => colonnesVisibles.has(c.id));

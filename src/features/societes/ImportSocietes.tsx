@@ -1,11 +1,15 @@
 import { useState } from "react";
 import type { Societe } from "../../types";
+import { exporterModeleXlsx } from "../../utils/xlsxExport";
 import { lireFeuilleXlsx, texteColonne } from "../../utils/xlsxImport";
 
 interface Props {
   societes: Societe[];
   onImport: (societes: Omit<Societe, "id">[]) => Promise<{ ajoutees: number; erreurs: string[] }>;
 }
+
+// Doit rester synchronisé avec les colonnes lues dans handleFile ci-dessous.
+const COLONNES_MODELE = ["Nom", "ISIN", "Code mnémonique", "Pays", "Siège social", "SIREN", "LEI"];
 
 /** Bouton d'import en masse de sociétés depuis un fichier .xlsx. */
 export function ImportSocietes({ societes, onImport }: Props) {
@@ -66,10 +70,19 @@ export function ImportSocietes({ societes, onImport }: Props) {
 
   return (
     <div className="import-xlsx">
-      <label className="btn btn-secondary btn-small import-label">
-        {enCours ? "Import en cours…" : "Importer depuis un fichier Excel (.xlsx)"}
-        <input type="file" accept=".xlsx" onChange={handleFile} disabled={enCours} hidden />
-      </label>
+      <div className="import-actions">
+        <label className="btn btn-secondary btn-small import-label">
+          {enCours ? "Import en cours…" : "Importer depuis un fichier Excel (.xlsx)"}
+          <input type="file" accept=".xlsx" onChange={handleFile} disabled={enCours} hidden />
+        </label>
+        <button
+          type="button"
+          className="btn btn-secondary btn-small"
+          onClick={() => exporterModeleXlsx("modele-societes.xlsx", "Sociétés", COLONNES_MODELE)}
+        >
+          Télécharger le modèle
+        </button>
+      </div>
       <p className="import-hint">
         Colonnes : « Nom » (requise), « ISIN », « Code mnémonique », « Pays », « Siège social », « SIREN », « LEI »
         (toutes facultatives). La valeur nominale par Catégorie et les totaux émis (actions, droits de vote) se

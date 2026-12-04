@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Compte, Societe, Transaction } from "../../types";
 import { LONGUEUR_MAX_NUMERO_COMPTE } from "../../utils/constantes";
 import { DEVISE_PAR_DEFAUT } from "../../utils/devises";
+import { exporterModeleXlsx } from "../../utils/xlsxExport";
 import { dateExcelVersIso, lireFeuilleXlsx, nombreColonne, texteColonne, valeurColonne } from "../../utils/xlsxImport";
 
 interface Props {
@@ -12,6 +13,22 @@ interface Props {
     transactions: Omit<Transaction, "id">[],
   ) => Promise<{ ajoutees: number; erreurs: string[] }>;
 }
+
+// Doit rester synchronisé avec les colonnes lues dans handleFile ci-dessous.
+const COLONNES_MODELE = [
+  "Acheteur",
+  "Cible",
+  "Nombre d'actions",
+  "Date",
+  "Catégorie",
+  "Vendeur",
+  "Nombre de droits de vote théorique",
+  "Nombre de droits de vote exerçable",
+  "Prix de l'action",
+  "Devise",
+  "Numéro compte acheteur",
+  "Numéro compte vendeur",
+];
 
 /** Bouton d'import en masse de transactions depuis un fichier .xlsx. */
 export function ImportTransactions({ societes, comptes, onImport }: Props) {
@@ -196,10 +213,19 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
 
   return (
     <div className="import-xlsx">
-      <label className="btn btn-secondary btn-small import-label">
-        {enCours ? "Import en cours…" : "Importer depuis un fichier Excel (.xlsx)"}
-        <input type="file" accept=".xlsx" onChange={handleFile} disabled={enCours} hidden />
-      </label>
+      <div className="import-actions">
+        <label className="btn btn-secondary btn-small import-label">
+          {enCours ? "Import en cours…" : "Importer depuis un fichier Excel (.xlsx)"}
+          <input type="file" accept=".xlsx" onChange={handleFile} disabled={enCours} hidden />
+        </label>
+        <button
+          type="button"
+          className="btn btn-secondary btn-small"
+          onClick={() => exporterModeleXlsx("modele-transactions.xlsx", "Transactions", COLONNES_MODELE)}
+        >
+          Télécharger le modèle
+        </button>
+      </div>
       <p className="import-hint">
         Colonnes : « Acheteur », « Cible », « Nombre d'actions » (non nul, négatif pour une vente), « Date »
         (requises) ; « Nombre de droits de vote théorique », « Nombre de droits de vote exerçable », « Catégorie »,

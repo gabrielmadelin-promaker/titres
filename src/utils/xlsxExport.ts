@@ -9,3 +9,15 @@ export async function exporterXlsx(nomFichier: string, nomFeuille: string, ligne
   utils.book_append_sheet(classeur, feuille, nomFeuille.slice(0, 31));
   writeFile(classeur, nomFichier);
 }
+
+// Modèle d'import : juste la ligne d'en-têtes (pas de ligne d'exemple, pour
+// ne pas laisser croire qu'il faut la conserver ou la remplacer) — les noms
+// de colonnes doivent rester synchronisés avec les alias reconnus par
+// l'import correspondant (ImportSocietes.tsx/ImportTransactions.tsx).
+export async function exporterModeleXlsx(nomFichier: string, nomFeuille: string, colonnes: string[]): Promise<void> {
+  const { utils, writeFile } = await import("xlsx");
+  const feuille = utils.aoa_to_sheet([colonnes]);
+  const classeur = utils.book_new();
+  utils.book_append_sheet(classeur, feuille, nomFeuille.slice(0, 31));
+  writeFile(classeur, nomFichier);
+}
