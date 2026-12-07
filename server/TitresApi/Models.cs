@@ -97,9 +97,10 @@ record CompteNumeroInput(string? Numero);
 
 // Une transaction entre deux parties concernant une société cible — les
 // mouvements d'actions eux-mêmes sont dans Lignes (une transaction peut
-// porter sur plusieurs Catégories à la fois, voir dbo.TransactionLignes) ;
-// seuls les droits de vote théorique/exerçable restent des nombres globaux,
-// non ventilés par Catégorie.
+// porter sur plusieurs Catégories à la fois, voir dbo.TransactionLignes),
+// chacune avec son propre prix (LigneTransaction.PrixAction) ; seuls les
+// droits de vote théorique/exerçable et la devise du prix restent des
+// valeurs globales, non ventilées par Catégorie.
 record Transaction(
     Guid Id,
     Guid? AcheteurId,
@@ -110,10 +111,9 @@ record Transaction(
     decimal? NombreDroitVoteExercable,
     Guid? VendeurId,
     string? VendeurNomExterne,
-    decimal? PrixAction,
-    // Devise de PrixAction (code ISO 4217, ex. EUR, USD) : sans incidence
-    // tant que PrixAction est null, jamais null elle-même ("EUR" par défaut
-    // si non précisée, voir TransactionsEndpoints).
+    // Devise du prix de l'action de chaque ligne (code ISO 4217, ex. EUR,
+    // USD) : une seule pour toute la transaction, jamais null elle-même
+    // ("EUR" par défaut si non précisée, voir TransactionsEndpoints).
     string Devise,
     IReadOnlyList<LigneTransaction> Lignes);
 
@@ -126,14 +126,18 @@ record TransactionInput(
     decimal? NombreDroitVoteExercable,
     Guid? VendeurId,
     string? VendeurNomExterne,
-    decimal? PrixAction,
     string? Devise,
     List<LigneTransactionInput>? Lignes);
 
 // Un mouvement d'actions d'une Catégorie donnée au sein d'une transaction —
-// voir dbo.TransactionLignes. PlusValue n'est jamais stockée : recalculée à
-// chaque lecture, par ligne (voir PlusValueService.CalculerPlusValues).
-record LigneTransaction(Guid Id, string? Categorie, decimal NombreActions, Guid? CompteAcheteurId, Guid? CompteVendeurId, decimal? PlusValue);
+// voir dbo.TransactionLignes. PrixAction : prix unitaire propre à cette
+// Catégorie (devise : voir Transaction.Devise, partagée) — deux Catégories
+// de la même transaction peuvent être valorisées différemment. PlusValue
+// n'est jamais stockée : recalculée à chaque lecture, par ligne (voir
+// PlusValueService.CalculerPlusValues).
+record LigneTransaction(
+    Guid Id, string? Categorie, decimal NombreActions, decimal? PrixAction,
+    Guid? CompteAcheteurId, Guid? CompteVendeurId, decimal? PlusValue);
 
 // NumeroCompteAcheteur/NumeroCompteVendeur : numéro à donner au compte s'il
 // doit être créé pour ce camp (ignoré si CompteXId est renseigné, ou si le
@@ -142,20 +146,22 @@ record LigneTransaction(Guid Id, string? Categorie, decimal NombreActions, Guid?
 // vide ; le reste du nom ("Détenteur - Société émettrice - Catégorie - ")
 // n'est lui jamais personnalisable ici.
 record LigneTransactionInput(
-    string? Categorie, decimal? NombreActions, Guid? CompteAcheteurId, Guid? CompteVendeurId,
+    string? Categorie, decimal? NombreActions, decimal? PrixAction, Guid? CompteAcheteurId, Guid? CompteVendeurId,
     string? NumeroCompteAcheteur = null, string? NumeroCompteVendeur = null);
 
 // Projection brute d'une ligne de dbo.TransactionLignes, avec l'id de son
 // parent — utilisée uniquement pour regrouper les lignes par transaction
 // dans TransactionsService.ChargerTransactions.
-record LigneTransactionAvecParent(Guid Id, Guid TransactionId, string? Categorie, decimal NombreActions, Guid? CompteAcheteurId, Guid? CompteVendeurId);
+record LigneTransactionAvecParent(
+    Guid Id, Guid TransactionId, string? Categorie, decimal NombreActions, decimal? PrixAction,
+    Guid? CompteAcheteurId, Guid? CompteVendeurId);
 
 // Projection (sans les lignes) d'une transaction, utilisée pour construire
 // Transaction dans TransactionsService.ChargerTransactions.
 record TransactionSansLignes(
     Guid Id, Guid? AcheteurId, string? AcheteurNomExterne, Guid CibleId, string Date,
     decimal? NombreDroitVoteTheorique, decimal? NombreDroitVoteExercable,
-    Guid? VendeurId, string? VendeurNomExterne, decimal? PrixAction, string Devise);
+    Guid? VendeurId, string? VendeurNomExterne, string Devise);
 
 // Projection minimale d'une transaction pour TransactionsService.ValiderBornesParticipation :
 // seules les colonnes qui contribuent aux totaux par actionnaire (NombreActions

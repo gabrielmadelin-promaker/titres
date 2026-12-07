@@ -49,22 +49,22 @@ static class TransactionsEndpoints
 
                 await conn.ExecuteAsync(
                     "INSERT INTO dbo.Transactions (Id, AcheteurId, AcheteurNomExterne, CibleId, [Date], " +
-                    "NombreDroitVoteTheorique, NombreDroitVoteExercable, VendeurId, VendeurNomExterne, PrixAction, Devise) " +
+                    "NombreDroitVoteTheorique, NombreDroitVoteExercable, VendeurId, VendeurNomExterne, Devise) " +
                     "VALUES (@Id, @AcheteurId, @AcheteurNomExterne, @CibleId, @Date, " +
-                    "@NombreDroitVoteTheorique, @NombreDroitVoteExercable, @VendeurId, @VendeurNomExterne, @PrixAction, @devise)",
+                    "@NombreDroitVoteTheorique, @NombreDroitVoteExercable, @VendeurId, @VendeurNomExterne, @devise)",
                     new
                     {
                         Id = transactionId, input.AcheteurId, acheteurNomExterne, input.CibleId, input.Date,
-                        input.NombreDroitVoteTheorique, input.NombreDroitVoteExercable, input.VendeurId, vendeurNomExterne, input.PrixAction, devise,
+                        input.NombreDroitVoteTheorique, input.NombreDroitVoteExercable, input.VendeurId, vendeurNomExterne, devise,
                     },
                     sqlTx);
 
                 foreach (var ligne in lignesResolues!)
                 {
                     await conn.ExecuteAsync(
-                        "INSERT INTO dbo.TransactionLignes (Id, TransactionId, Categorie, NombreActions, CompteAcheteurId, CompteVendeurId) " +
-                        "VALUES (NEWID(), @transactionId, @Categorie, @NombreActions, @CompteAcheteurId, @CompteVendeurId)",
-                        new { transactionId, ligne.Categorie, ligne.NombreActions, ligne.CompteAcheteurId, ligne.CompteVendeurId },
+                        "INSERT INTO dbo.TransactionLignes (Id, TransactionId, Categorie, NombreActions, PrixAction, CompteAcheteurId, CompteVendeurId) " +
+                        "VALUES (NEWID(), @transactionId, @Categorie, @NombreActions, @PrixAction, @CompteAcheteurId, @CompteVendeurId)",
+                        new { transactionId, ligne.Categorie, ligne.NombreActions, ligne.PrixAction, ligne.CompteAcheteurId, ligne.CompteVendeurId },
                         sqlTx);
                 }
 
@@ -118,12 +118,12 @@ static class TransactionsEndpoints
                     "UPDATE dbo.Transactions SET AcheteurId = @AcheteurId, AcheteurNomExterne = @AcheteurNomExterne, " +
                     "CibleId = @CibleId, [Date] = @Date, " +
                     "NombreDroitVoteTheorique = @NombreDroitVoteTheorique, NombreDroitVoteExercable = @NombreDroitVoteExercable, " +
-                    "VendeurId = @VendeurId, VendeurNomExterne = @VendeurNomExterne, PrixAction = @PrixAction, Devise = @devise " +
+                    "VendeurId = @VendeurId, VendeurNomExterne = @VendeurNomExterne, Devise = @devise " +
                     "WHERE Id = @id",
                     new
                     {
                         id, input.AcheteurId, acheteurNomExterne, input.CibleId, input.Date,
-                        input.NombreDroitVoteTheorique, input.NombreDroitVoteExercable, input.VendeurId, vendeurNomExterne, input.PrixAction, devise,
+                        input.NombreDroitVoteTheorique, input.NombreDroitVoteExercable, input.VendeurId, vendeurNomExterne, devise,
                     },
                     sqlTx);
 
@@ -134,9 +134,9 @@ static class TransactionsEndpoints
                     foreach (var ligne in lignesResolues!)
                     {
                         await conn.ExecuteAsync(
-                            "INSERT INTO dbo.TransactionLignes (Id, TransactionId, Categorie, NombreActions, CompteAcheteurId, CompteVendeurId) " +
-                            "VALUES (NEWID(), @id, @Categorie, @NombreActions, @CompteAcheteurId, @CompteVendeurId)",
-                            new { id, ligne.Categorie, ligne.NombreActions, ligne.CompteAcheteurId, ligne.CompteVendeurId },
+                            "INSERT INTO dbo.TransactionLignes (Id, TransactionId, Categorie, NombreActions, PrixAction, CompteAcheteurId, CompteVendeurId) " +
+                            "VALUES (NEWID(), @id, @Categorie, @NombreActions, @PrixAction, @CompteAcheteurId, @CompteVendeurId)",
+                            new { id, ligne.Categorie, ligne.NombreActions, ligne.PrixAction, ligne.CompteAcheteurId, ligne.CompteVendeurId },
                             sqlTx);
                     }
 

@@ -98,7 +98,7 @@ static class PlusValueService
     {
         var lignes = await conn.QueryAsync<LigneTransactionPourPlusValue>(
             "SELECT tl.Id AS LigneId, t.AcheteurId, t.AcheteurNomExterne, t.CibleId, tl.NombreActions, tl.Categorie, " +
-            "t.VendeurId, t.VendeurNomExterne, tl.CompteAcheteurId, tl.CompteVendeurId, t.PrixAction " +
+            "t.VendeurId, t.VendeurNomExterne, tl.CompteAcheteurId, tl.CompteVendeurId, tl.PrixAction " +
             "FROM dbo.TransactionLignes tl JOIN dbo.Transactions t ON t.Id = tl.TransactionId " +
             "ORDER BY t.[Date] ASC, t.Id ASC, tl.Id ASC");
 

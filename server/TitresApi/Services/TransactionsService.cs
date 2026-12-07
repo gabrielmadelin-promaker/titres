@@ -9,9 +9,9 @@ static class TransactionsService
 {
     public const string ColonnesTransaction =
         "Id, AcheteurId, AcheteurNomExterne, CibleId, CONVERT(varchar(10), [Date], 23) AS Date, " +
-        "NombreDroitVoteTheorique, NombreDroitVoteExercable, VendeurId, VendeurNomExterne, PrixAction, Devise";
+        "NombreDroitVoteTheorique, NombreDroitVoteExercable, VendeurId, VendeurNomExterne, Devise";
 
-    public const string ColonnesLigneTransaction = "Id, TransactionId, Categorie, NombreActions, CompteAcheteurId, CompteVendeurId";
+    public const string ColonnesLigneTransaction = "Id, TransactionId, Categorie, NombreActions, PrixAction, CompteAcheteurId, CompteVendeurId";
 
     // Une transaction peut porter sur plusieurs Catégories à la fois (voir
     // dbo.TransactionLignes) : les deux tables sont donc toujours lues/écrites
@@ -33,13 +33,13 @@ static class TransactionsService
             .ToDictionary(
                 g => g.Key,
                 g => (IReadOnlyList<LigneTransaction>)g
-                    .Select(l => new LigneTransaction(l.Id, l.Categorie, l.NombreActions, l.CompteAcheteurId, l.CompteVendeurId, plusValues.GetValueOrDefault(l.Id)))
+                    .Select(l => new LigneTransaction(l.Id, l.Categorie, l.NombreActions, l.PrixAction, l.CompteAcheteurId, l.CompteVendeurId, plusValues.GetValueOrDefault(l.Id)))
                     .ToList());
 
         return parents
             .Select(p => new Transaction(
                 p.Id, p.AcheteurId, p.AcheteurNomExterne, p.CibleId, p.Date,
-                p.NombreDroitVoteTheorique, p.NombreDroitVoteExercable, p.VendeurId, p.VendeurNomExterne, p.PrixAction, p.Devise,
+                p.NombreDroitVoteTheorique, p.NombreDroitVoteExercable, p.VendeurId, p.VendeurNomExterne, p.Devise,
                 lignesParParent.GetValueOrDefault(p.Id, Array.Empty<LigneTransaction>())))
             .ToList();
     }
@@ -71,10 +71,12 @@ static class TransactionsService
         if (input.Lignes is null || input.Lignes.Count == 0)
             return ("Au moins une ligne (Catégorie, nombre d'actions) est requise.", null, null);
         foreach (var ligne in input.Lignes)
+        {
             if (ligne.NombreActions is null or 0)
                 return ("Le nombre d'actions de chaque ligne est requis, et ne peut pas être nul (négatif pour une vente).", null, null);
-        if (input.PrixAction is < 0)
-            return ("Le prix de l'action ne peut pas être négatif.", null, null);
+            if (ligne.PrixAction is < 0)
+                return ("Le prix de l'action de chaque ligne ne peut pas être négatif.", null, null);
+        }
         if (string.IsNullOrWhiteSpace(input.Date))
             return ("La date est requise.", null, null);
 
@@ -85,10 +87,10 @@ static class TransactionsService
     // voir ComptesService.ResoudreCompte) le Compte acheteur et vendeur de
     // chaque ligne d'une transaction. S'arrête à la première erreur
     // rencontrée.
-    public static async Task<(string? Erreur, List<(string? Categorie, decimal NombreActions, Guid? CompteAcheteurId, Guid? CompteVendeurId)>? Lignes)> ResoudreComptesLignes(
+    public static async Task<(string? Erreur, List<(string? Categorie, decimal NombreActions, decimal? PrixAction, Guid? CompteAcheteurId, Guid? CompteVendeurId)>? Lignes)> ResoudreComptesLignes(
         SqlConnection conn, IDbTransaction tx, TransactionInput input, string? acheteurNomExterne, string? vendeurNomExterne, string nomCible)
     {
-        var resultat = new List<(string?, decimal, Guid?, Guid?)>();
+        var resultat = new List<(string?, decimal, decimal?, Guid?, Guid?)>();
         foreach (var ligne in input.Lignes!)
         {
             var (erreurA, compteAcheteurId) = await ComptesService.ResoudreCompte(
@@ -103,7 +105,7 @@ static class TransactionsService
             if (erreurV is not null)
                 return (erreurV, null);
 
-            resultat.Add((ligne.Categorie, ligne.NombreActions!.Value, compteAcheteurId, compteVendeurId));
+            resultat.Add((ligne.Categorie, ligne.NombreActions!.Value, ligne.PrixAction, compteAcheteurId, compteVendeurId));
         }
         return (null, resultat);
     }

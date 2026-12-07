@@ -1,7 +1,8 @@
-import type { Compte, HistoriqueTotalSociete, Societe, TypeTitre } from "../../types";
+import type { Compte, HistoriqueTotalSociete, Societe, Titre, TypeTitre } from "../../types";
 import { LONGUEUR_MAX_CATEGORIE, LONGUEUR_MAX_NUMERO_COMPTE } from "../../utils/constantes";
-import { formatPourcentage } from "../../utils/format";
+import { formatMontant, formatPourcentage } from "../../utils/format";
 import { apercuPourcentageActions } from "../../utils/participations";
+import { apercuPlusValue } from "../../utils/plusValuePreview";
 import type { LigneChamps } from "../../utils/transactionChamps";
 
 interface Props {
@@ -17,6 +18,10 @@ interface Props {
   /** Date de la transaction, pour l'aperçu de % (total émis en vigueur à cette date). */
   date: string;
   historiqueTotaux: HistoriqueTotalSociete[];
+  /** Lots déjà connus, pour l'aperçu de plus-value de chaque ligne (voir utils/plusValuePreview). */
+  actions: Titre[];
+  /** Devise partagée par toutes les lignes, pour l'aperçu de plus-value (voir TransactionChamps.devise). */
+  devise: string;
   idPrefix: string;
 }
 
@@ -140,6 +145,8 @@ export function TransactionLignesEditor({
   societeEmettriceId,
   date,
   historiqueTotaux,
+  actions,
+  devise,
   idPrefix,
 }: Props) {
   const nomSociete = societes.find((s) => s.id === societeEmettriceId)?.nom ?? null;
@@ -157,7 +164,15 @@ export function TransactionLignesEditor({
   function ajouterLigne() {
     onChange([
       ...lignes,
-      { categorie: "", nombreActions: "", compteAcheteurId: "", compteVendeurId: "", numeroCompteAcheteur: "", numeroCompteVendeur: "" },
+      {
+        categorie: "",
+        nombreActions: "",
+        compteAcheteurId: "",
+        compteVendeurId: "",
+        numeroCompteAcheteur: "",
+        numeroCompteVendeur: "",
+        prixAction: "",
+      },
     ]);
   }
 
@@ -197,6 +212,38 @@ export function TransactionLignesEditor({
                 value={ligne.nombreActions}
                 onChange={(e) => modifierLigne(i, { nombreActions: e.target.value })}
                 required
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor={`${idPrefix}-${i}-prix`}>
+                Prix de l'action
+                {societeEmettriceId &&
+                  ligne.prixAction &&
+                  (() => {
+                    const plusValue = apercuPlusValue(
+                      actions,
+                      societeEmettriceId,
+                      ligne.categorie,
+                      acheteurDetenteurId,
+                      ligne.compteAcheteurId,
+                      vendeurDetenteurId,
+                      ligne.compteVendeurId,
+                      Number(ligne.nombreActions) || 0,
+                      Number(ligne.prixAction),
+                    );
+                    return plusValue === null ? null : (
+                      <span className="label-hint label-hint-plusvalue"> ({formatMontant(plusValue, devise)})</span>
+                    );
+                  })()}
+              </label>
+              <input
+                id={`${idPrefix}-${i}-prix`}
+                type="number"
+                step="0.0001"
+                min="0"
+                placeholder="Ex : 10.5"
+                value={ligne.prixAction}
+                onChange={(e) => modifierLigne(i, { prixAction: e.target.value })}
               />
             </div>
             <CompteSelect

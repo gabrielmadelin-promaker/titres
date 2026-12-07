@@ -127,7 +127,7 @@ static class TitresLotsService
     // (recalcul réel et reconstitution à une date) — seule la présence du
     // filtre WHERE sur la date change entre les deux.
     const string RequeteLignes =
-        "SELECT t.Id AS TransactionId, CONVERT(varchar(10), t.[Date], 23) AS Date, t.CibleId, t.PrixAction, " +
+        "SELECT t.Id AS TransactionId, CONVERT(varchar(10), t.[Date], 23) AS Date, t.CibleId, tl.PrixAction, " +
         "t.AcheteurId, t.AcheteurNomExterne, t.VendeurId, t.VendeurNomExterne, " +
         "tl.Categorie, tl.NombreActions, tl.CompteAcheteurId, tl.CompteVendeurId " +
         "FROM dbo.TransactionLignes tl JOIN dbo.Transactions t ON t.Id = tl.TransactionId ";

@@ -54,8 +54,9 @@ interface GroupeTransaction {
  * transaction par couple (Acheteur, Cible, Date, Vendeur), avec autant de
  * lignes que de lignes du fichier partageant ce couple (une Catégorie par
  * ligne, comme une transaction saisie à la main peut porter sur plusieurs
- * Catégories à la fois). Prix/Devise/droits de vote sont partagés pour
- * toute la transaction, lus sur la première ligne du groupe.
+ * Catégories à la fois). Prix de l'action est lu par ligne/Catégorie ;
+ * Devise/droits de vote restent partagés pour toute la transaction, lus
+ * sur la première ligne du groupe.
  */
 export function ImportTransactions({ societes, comptes, onImport }: Props) {
   const [enCours, setEnCours] = useState(false);
@@ -219,6 +220,7 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
             id: "",
             categorie: texteColonne(ligne, "catégorie", "categorie") || null,
             nombreActions,
+            prixAction: nombreColonne(ligne, "prix de l'action", "prix action", "prix"),
             compteAcheteurId: null,
             compteVendeurId: null,
             numeroCompteAcheteur: groupe.acheteurId ? numeroFichierAcheteur || genererNumero(groupe.acheteurId, groupe.cibleId) : null,
@@ -254,7 +256,6 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
           ),
           vendeurId: groupe.vendeurId,
           vendeurNomExterne: groupe.vendeurNomExterne,
-          prixAction: nombreColonne(premiere, "prix de l'action", "prix action", "prix"),
           devise: texteColonne(premiere, "devise").trim().toUpperCase() || DEVISE_PAR_DEFAUT,
           lignes: lignesTransaction,
         });
@@ -297,7 +298,8 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
         (facultatives, EUR par défaut) — ces deux derniers numéros ({LONGUEUR_MAX_NUMERO_COMPTE} caractères max) ne
         comptent que si un nouveau compte doit être créé pour l'acheteur/le vendeur, sinon généré automatiquement.
         Une transaction par couple Acheteur/Cible/Date/Vendeur : plusieurs lignes du fichier avec le même couple
-        forment une seule transaction à plusieurs Catégories (Prix/Devise/droits de vote lus sur sa première ligne).
+        forment une seule transaction à plusieurs Catégories (Prix de l'action propre à chaque ligne ; Devise/droits
+        de vote lus sur la première ligne du groupe).
         « Cible » doit être une société déjà importée ; « Acheteur »/« Vendeur » non reconnus sont importés tels
         quels comme sociétés hors groupe. Les pourcentages (anciens fichiers) ne sont plus acceptés à l'import : ils
         sont désormais calculés automatiquement à partir du nombre d'actions et du total émis par la société cible.

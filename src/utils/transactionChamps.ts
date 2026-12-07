@@ -13,6 +13,8 @@ export interface LigneChamps {
   numeroCompteAcheteur: string;
   /** Numéro à donner au compte vendeur s'il doit être créé (ignoré si compteVendeurId est renseigné) — vide = numéro auto-généré habituel. */
   numeroCompteVendeur: string;
+  /** Prix unitaire de l'action pour cette Catégorie (devise : voir TransactionChamps.devise, partagée). */
+  prixAction: string;
 }
 
 /** Représentation "brute" (chaînes de formulaire) des champs d'une transaction, partagée entre l'ajout et la modification. */
@@ -34,8 +36,7 @@ export interface TransactionChamps {
   lignes: LigneChamps[];
   nombreDroitVoteTheorique: string;
   nombreDroitVoteExercable: string;
-  prixAction: string;
-  /** Devise de prixAction (code ISO 4217, ex. EUR, USD). */
+  /** Devise du prix de l'action de chaque ligne (code ISO 4217, ex. EUR, USD) — une seule pour toute la transaction. */
   devise: string;
 }
 
@@ -44,7 +45,15 @@ function today(): string {
 }
 
 function ligneVide(): LigneChamps {
-  return { categorie: "", nombreActions: "", compteAcheteurId: "", compteVendeurId: "", numeroCompteAcheteur: "", numeroCompteVendeur: "" };
+  return {
+    categorie: "",
+    nombreActions: "",
+    compteAcheteurId: "",
+    compteVendeurId: "",
+    numeroCompteAcheteur: "",
+    numeroCompteVendeur: "",
+    prixAction: "",
+  };
 }
 
 /** Formulaire vierge, prêt pour l'ajout d'une nouvelle transaction (date du jour, une ligne vide). */
@@ -62,7 +71,6 @@ export function champsVides(): TransactionChamps {
     lignes: [ligneVide()],
     nombreDroitVoteTheorique: "",
     nombreDroitVoteExercable: "",
-    prixAction: "",
     devise: DEVISE_PAR_DEFAUT,
   };
 }
@@ -88,11 +96,11 @@ export function champsDepuisTransaction(t: Transaction): TransactionChamps {
             compteVendeurId: l.compteVendeurId ?? "",
             numeroCompteAcheteur: "",
             numeroCompteVendeur: "",
+            prixAction: l.prixAction?.toString() ?? "",
           }))
         : [ligneVide()],
     nombreDroitVoteTheorique: t.nombreDroitVoteTheorique?.toString() ?? "",
     nombreDroitVoteExercable: t.nombreDroitVoteExercable?.toString() ?? "",
-    prixAction: t.prixAction?.toString() ?? "",
     devise: t.devise,
   };
 }
@@ -122,6 +130,9 @@ export function validerChamps(c: TransactionChamps): string | null {
     if (!ligne.nombreActions || Number.isNaN(nombreActions) || nombreActions === 0) {
       return "Le nombre d'actions de chaque ligne est requis, et ne peut pas être nul (négatif pour une vente).";
     }
+    if (ligne.prixAction && Number(ligne.prixAction) < 0) {
+      return "Le prix de l'action de chaque ligne ne peut pas être négatif.";
+    }
   }
   if (!nombreOptionnelValide(c.nombreDroitVoteTheorique)) {
     return "Le nombre de droits de vote théorique doit être un nombre non nul.";
@@ -129,7 +140,6 @@ export function validerChamps(c: TransactionChamps): string | null {
   if (!nombreOptionnelValide(c.nombreDroitVoteExercable)) {
     return "Le nombre de droits de vote exerçable doit être un nombre non nul.";
   }
-  if (c.prixAction && Number(c.prixAction) < 0) return "Le prix de l'action ne peut pas être négatif.";
   if (!c.date) return "Renseignez une date.";
   return null;
 }
@@ -145,7 +155,6 @@ export function champsVersTransaction(c: TransactionChamps): Omit<Transaction, "
     nombreDroitVoteExercable: c.nombreDroitVoteExercable ? Number(c.nombreDroitVoteExercable) : null,
     vendeurId: c.vendeurExterne ? null : c.vendeurId || null,
     vendeurNomExterne: c.vendeurExterne ? c.vendeurNomExterne.trim() : null,
-    prixAction: c.prixAction ? Number(c.prixAction) : null,
     devise: c.devise,
     lignes: c.lignes.map(
       (l): LigneTransaction => ({
@@ -154,6 +163,7 @@ export function champsVersTransaction(c: TransactionChamps): Omit<Transaction, "
         id: "",
         categorie: l.categorie.trim() || null,
         nombreActions: Number(l.nombreActions),
+        prixAction: l.prixAction ? Number(l.prixAction) : null,
         compteAcheteurId: l.compteAcheteurId || null,
         compteVendeurId: l.compteVendeurId || null,
         numeroCompteAcheteur: l.compteAcheteurId ? null : l.numeroCompteAcheteur.trim() || null,

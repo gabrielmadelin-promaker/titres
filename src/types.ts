@@ -117,14 +117,16 @@ export interface LigneTransaction {
   numeroCompteAcheteur?: string | null;
   /** Écriture seule : numéro à donner au compte vendeur s'il doit être créé (ignoré sinon) — jamais renvoyé par l'API. */
   numeroCompteVendeur?: string | null;
+  /** Prix unitaire de l'action pour cette Catégorie (devise : voir Transaction.devise, partagée) — propre à la ligne. */
+  prixAction: number | null;
   /**
    * Calculée par l'API, en euros — jamais saisie, jamais stockée en base :
    * recalculée à chaque lecture. Basée sur le FIFO réel des lots d'Actions
-   * consommés par cette ligne : |nombreActions| × (prixAction de la
-   * transaction − prix d'origine moyen des titres effectivement vendus).
-   * Nulle si cette ligne n'a fait perdre aucun titre à personne (ex. achat
-   * externe pur, sans consommation d'un lot existant) : il n'y a alors pas
-   * de prix d'origine auquel se comparer.
+   * consommés par cette ligne : |nombreActions| × (prixAction de cette
+   * ligne − prix d'origine moyen des titres effectivement vendus). Nulle si
+   * cette ligne n'a fait perdre aucun titre à personne (ex. achat externe
+   * pur, sans consommation d'un lot existant) : il n'y a alors pas de prix
+   * d'origine auquel se comparer.
    */
   plusValue: number | null;
 }
@@ -147,9 +149,7 @@ export interface Transaction {
   vendeurId: string | null;
   /** Nom libre du vendeur quand il est connu mais hors groupe (vendeurId alors null). */
   vendeurNomExterne: string | null;
-  /** Prix unitaire de l'action lors de la transaction, dans devise (partagé par toutes les lignes). */
-  prixAction: number | null;
-  /** Devise (code ISO 4217, ex. EUR, USD) de prixAction — sans incidence tant qu'il est null. */
+  /** Devise (code ISO 4217, ex. EUR, USD) du prix de l'action de chaque ligne — une seule pour toute la transaction. */
   devise: string;
   /** Mouvements d'actions de cette transaction, par Catégorie (au moins une ligne). */
   lignes: LigneTransaction[];

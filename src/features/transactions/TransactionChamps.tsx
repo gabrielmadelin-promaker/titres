@@ -1,9 +1,8 @@
 import type { Compte, HistoriqueTotalSociete, Societe, Titre, TypeTitre } from "../../types";
 import { DEVISES } from "../../utils/devises";
 import { ignorerMolette } from "../../utils/dom";
-import { formatMontant, formatPourcentage } from "../../utils/format";
+import { formatPourcentage } from "../../utils/format";
 import { apercuPourcentageDroitVoteExercable, apercuPourcentageDroitVoteTheorique } from "../../utils/participations";
-import { apercuPlusValue } from "../../utils/plusValuePreview";
 import type { TransactionChamps } from "../../utils/transactionChamps";
 import { TransactionLignesEditor } from "./TransactionLignesEditor";
 
@@ -34,28 +33,6 @@ export function TransactionChampsFields({ champs, onChange, societes, types, com
   const pctDvExercable =
     champs.cibleId && nombreDvExercable !== null
       ? apercuPourcentageDroitVoteExercable(nombreDvExercable, champs.cibleId, champs.date, historiqueTotaux)
-      : null;
-
-  // Somme des plus-values projetées de chaque ligne (chacune avec son
-  // propre Compte/Catégorie) — un simple aperçu : le serveur fait autorité
-  // à l'enregistrement (voir apercuPlusValue).
-  const prixAction = champs.prixAction ? Number(champs.prixAction) : null;
-  const plusValueProjetee =
-    champs.cibleId && prixAction !== null
-      ? champs.lignes.reduce<number | null>((somme, ligne) => {
-          const valeur = apercuPlusValue(
-            actions,
-            champs.cibleId,
-            ligne.categorie,
-            acheteurId,
-            ligne.compteAcheteurId,
-            vendeurId,
-            ligne.compteVendeurId,
-            Number(ligne.nombreActions) || 0,
-            prixAction,
-          );
-          return valeur === null ? somme : (somme ?? 0) + valeur;
-        }, null)
       : null;
 
   function set<K extends keyof TransactionChamps>(cle: K, valeur: TransactionChamps[K]) {
@@ -202,6 +179,8 @@ export function TransactionChampsFields({ champs, onChange, societes, types, com
         societeEmettriceId={champs.cibleId || null}
         date={champs.date}
         historiqueTotaux={historiqueTotaux}
+        actions={actions}
+        devise={champs.devise}
         idPrefix={`${idPrefix}-ligne`}
       />
 
@@ -236,33 +215,14 @@ export function TransactionChampsFields({ champs, onChange, societes, types, com
       </div>
 
       <div className="form-field">
-        <label htmlFor={`${idPrefix}-prix`}>
-          Prix de l'action
-          {plusValueProjetee !== null && (
-            <span className="label-hint label-hint-plusvalue"> ({formatMontant(plusValueProjetee, champs.devise)})</span>
-          )}
-        </label>
-        <div className="form-field-montant">
-          <input
-            id={`${idPrefix}-prix`}
-            type="number"
-            min="0"
-            step="0.0001"
-            value={champs.prixAction}
-            onChange={(e) => set("prixAction", e.target.value)}
-          />
-          <select
-            aria-label="Devise du prix de l'action"
-            value={champs.devise}
-            onChange={(e) => set("devise", e.target.value)}
-          >
-            {DEVISES.map((d) => (
-              <option key={d.code} value={d.code}>
-                {d.code}
-              </option>
-            ))}
-          </select>
-        </div>
+        <label htmlFor={`${idPrefix}-devise`}>Devise (prix de l'action)</label>
+        <select id={`${idPrefix}-devise`} value={champs.devise} onChange={(e) => set("devise", e.target.value)}>
+          {DEVISES.map((d) => (
+            <option key={d.code} value={d.code}>
+              {d.code}
+            </option>
+          ))}
+        </select>
       </div>
     </>
   );

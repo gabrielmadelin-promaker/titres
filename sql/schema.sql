@@ -130,11 +130,12 @@ GO
 -- l'application d'origine, une société supprimée peut laisser des
 -- transactions "orphelines" (affichées côté appli comme "(supprimée)")
 -- plutôt que de bloquer la suppression ou de la propager en cascade.
--- NombreActions/Categorie/CompteAcheteurId/CompteVendeurId ne sont PAS des
--- colonnes ici : une transaction peut porter sur plusieurs Catégories à la
--- fois (voir TransactionLignes plus bas), chacune avec son propre Compte —
--- seuls les droits de vote théorique/exerçable restent des nombres globaux,
--- non ventilés par Catégorie (même principe que HistoriqueTotauxSociete).
+-- NombreActions/Categorie/CompteAcheteurId/CompteVendeurId/PrixAction ne
+-- sont PAS des colonnes ici : une transaction peut porter sur plusieurs
+-- Catégories à la fois (voir TransactionLignes plus bas), chacune avec son
+-- propre Compte et son propre prix — seuls les droits de vote
+-- théorique/exerçable et la devise du prix restent des valeurs globales,
+-- non ventilées par Catégorie (même principe que HistoriqueTotauxSociete).
 CREATE TABLE dbo.Transactions (
     Id                UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_Transactions PRIMARY KEY DEFAULT NEWID(),
     -- Acheteur/vendeur : soit une société suivie (Id), soit un tiers hors
@@ -149,9 +150,8 @@ CREATE TABLE dbo.Transactions (
     NombreDroitVoteExercable DECIMAL(18,4) NULL,
     VendeurId         UNIQUEIDENTIFIER NULL,
     VendeurNomExterne NVARCHAR(300)    NULL,
-    PrixAction        DECIMAL(18,4)    NULL CONSTRAINT CK_Transactions_PrixAction CHECK (PrixAction >= 0),
-    -- Devise de PrixAction (code ISO 4217, ex. EUR, USD) ; sans incidence
-    -- tant que PrixAction est NULL.
+    -- Devise du prix de l'action de chaque ligne (TransactionLignes.PrixAction,
+    -- voir plus bas) ; une seule pour toute la transaction.
     Devise            NVARCHAR(3)      NOT NULL CONSTRAINT DF_Transactions_Devise DEFAULT 'EUR',
     CONSTRAINT CK_Transactions_Acheteur CHECK (
         (AcheteurId IS NULL AND AcheteurNomExterne IS NOT NULL)
@@ -177,6 +177,10 @@ CREATE TABLE dbo.TransactionLignes (
                          REFERENCES dbo.Transactions (Id) ON DELETE CASCADE,
     Categorie        NVARCHAR(50)     NULL,
     NombreActions    DECIMAL(18,4)    NOT NULL,
+    -- Prix unitaire de l'action pour cette Catégorie (devise : voir
+    -- Transactions.Devise) ; propre à la ligne (deux Catégories de la même
+    -- transaction peuvent être valorisées différemment).
+    PrixAction       DECIMAL(18,4)    NULL CONSTRAINT CK_TransactionLignes_PrixAction CHECK (PrixAction >= 0),
     -- Compte (dbo.Comptes) de l'acheteur / du vendeur concerné par cette
     -- ligne, facultatif — pas de clé étrangère, même raison que pour
     -- Actions.CompteId plus bas.

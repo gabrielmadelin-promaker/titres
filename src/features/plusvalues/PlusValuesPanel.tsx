@@ -60,7 +60,7 @@ export function PlusValuesPanel({ societes, transactions }: Props) {
           vendeurNomExterne: t.vendeurNomExterne,
           categorie: l.categorie,
           nombreActions: l.nombreActions,
-          prixAction: t.prixAction,
+          prixAction: l.prixAction,
           devise: t.devise,
           plusValue: l.plusValue,
         });

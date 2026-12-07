@@ -80,7 +80,6 @@ type Colonne =
   | "capital"
   | "dvTheorique"
   | "dvExercable"
-  | "prixAction"
   | "plusValue";
 
 function formatOuTiret(valeur: number | null | undefined, formateur: (v: number) => string): string {
@@ -125,6 +124,14 @@ export function TransactionsTable({ transactions, societes, historiqueTotaux, ty
         return `${l.categorie ?? "(non précisé)"} : ${formatNombreActions(l.nombreActions)}${comptesTexte ? ` (${comptesTexte})` : ""}`;
       })
       .join(" ; ");
+  }
+
+  /** Prix de l'action de chaque Catégorie de cette transaction (propre à chaque ligne, devise partagée : t.devise). */
+  function detailPrix(t: Transaction): string {
+    return t.lignes
+      .filter((l) => l.prixAction !== null)
+      .map((l) => `${l.categorie ?? "(non précisé)"} : ${formatMontant(l.prixAction!, t.devise)}`)
+      .join(", ");
   }
 
   function celluleAcheteur(t: Transaction) {
@@ -184,8 +191,6 @@ export function TransactionsTable({ transactions, societes, historiqueTotaux, ty
           return extraireValeurTransaction(t, "droitVoteTheorique", historiqueTotaux, types) ?? -Infinity;
         case "dvExercable":
           return extraireValeurTransaction(t, "droitVoteExercable", historiqueTotaux, types) ?? -Infinity;
-        case "prixAction":
-          return t.prixAction ?? -Infinity;
         case "plusValue":
           return plusValueTotal(t) ?? -Infinity;
       }
@@ -214,7 +219,7 @@ export function TransactionsTable({ transactions, societes, historiqueTotaux, ty
         "Capital (%)": extraireValeurTransaction(t, "capital", historiqueTotaux, types) ?? "",
         "Droit de vote théorique (%)": extraireValeurTransaction(t, "droitVoteTheorique", historiqueTotaux, types) ?? "",
         "Droit de vote exerçable (%)": extraireValeurTransaction(t, "droitVoteExercable", historiqueTotaux, types) ?? "",
-        "Prix de l'action": t.prixAction ?? "",
+        "Prix par Catégorie": detailPrix(t),
         Devise: t.devise,
         "Plus-value": plusValueTotal(t) ?? "",
       })),
@@ -307,9 +312,7 @@ export function TransactionsTable({ transactions, societes, historiqueTotaux, ty
                 <th className="th-tri num" onClick={() => setTri(basculerTri(tri, "dvExercable"))}>
                   DV exerçable %{flecheTri(tri, "dvExercable")}
                 </th>
-                <th className="th-tri num" onClick={() => setTri(basculerTri(tri, "prixAction"))}>
-                  Prix action{flecheTri(tri, "prixAction")}
-                </th>
+                <th className="num">Prix par Catégorie</th>
                 <th
                   className="th-tri num"
                   onClick={() => setTri(basculerTri(tri, "plusValue"))}
@@ -341,7 +344,7 @@ export function TransactionsTable({ transactions, societes, historiqueTotaux, ty
                     <td className="num">
                       {formatOuTiret(extraireValeurTransaction(t, "droitVoteExercable", historiqueTotaux, types), formatPourcentage)}
                     </td>
-                    <td className="num">{formatOuTiret(t.prixAction, (v) => formatMontant(v, t.devise))}</td>
+                    <td className="num">{detailPrix(t) || "—"}</td>
                     <td className="num">{formatOuTiret(plusValueTotal(t), (v) => formatMontant(v, t.devise))}</td>
                     <td className="actions">
                       <div className="actions-groupe">
