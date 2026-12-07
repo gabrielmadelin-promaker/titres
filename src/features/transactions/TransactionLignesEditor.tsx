@@ -1,7 +1,7 @@
 import type { Compte, HistoriqueTotalSociete, Societe, Titre, TypeTitre } from "../../types";
 import { LONGUEUR_MAX_CATEGORIE, LONGUEUR_MAX_NUMERO_COMPTE } from "../../utils/constantes";
 import { formatMontant, formatPourcentage } from "../../utils/format";
-import { apercuPourcentageActions } from "../../utils/participations";
+import { apercuPourcentageActions, valeurNominaleADate } from "../../utils/participations";
 import { apercuPlusValue } from "../../utils/plusValuePreview";
 import type { LigneChamps } from "../../utils/transactionChamps";
 
@@ -157,6 +157,19 @@ export function TransactionLignesEditor({
     onChange(lignes.map((l, i) => (i === index ? { ...l, ...champs } : l)));
   }
 
+  // Initialise (seulement si le champ est encore vide — jamais pour écraser
+  // une valeur déjà saisie) le prix de l'action de cette ligne avec la
+  // dernière valeur nominale en vigueur pour cette Catégorie, à la date de
+  // la transaction (voir utils/participations.valeurNominaleADate).
+  function modifierCategorieLigne(index: number, ligne: LigneChamps, categorie: string) {
+    const champs: Partial<LigneChamps> = { categorie };
+    if (!ligne.prixAction && societeEmettriceId) {
+      const valeurNominale = valeurNominaleADate(societeEmettriceId, categorie, date, historiqueTotaux);
+      if (valeurNominale !== null) champs.prixAction = valeurNominale.toString();
+    }
+    modifierLigne(index, champs);
+  }
+
   function retirerLigne(index: number) {
     onChange(lignes.filter((_, i) => i !== index));
   }
@@ -191,7 +204,7 @@ export function TransactionLignesEditor({
                 list={`${idPrefix}-types-suggestions`}
                 placeholder="Ex : Action ordinaire"
                 value={ligne.categorie}
-                onChange={(e) => modifierLigne(i, { categorie: e.target.value })}
+                onChange={(e) => modifierCategorieLigne(i, ligne, e.target.value)}
               />
             </div>
             <div className="form-field">

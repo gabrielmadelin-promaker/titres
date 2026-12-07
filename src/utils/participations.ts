@@ -73,6 +73,29 @@ function extrairePourcentageCapital(
   return (nombre / total) * 100;
 }
 
+/**
+ * Dernière valeur nominale en vigueur pour une Catégorie d'une société
+ * cible à une date donnée (même ligne "en vigueur" que pour les totaux —
+ * voir ligneADate ci-dessus) : utilisée pour INITIALISER le prix de
+ * l'action d'une nouvelle ligne de transaction (voir
+ * TransactionLignesEditor), jamais pour l'imposer après coup — une fois le
+ * champ renseigné (même à la même valeur), il n'est plus jamais réécrit
+ * automatiquement. Null si aucune ligne d'historique ne couvre encore
+ * cette date, ou si cette Catégorie n'y a pas de valeur nominale renseignée.
+ */
+export function valeurNominaleADate(
+  cibleId: string,
+  categorie: string | null,
+  date: string,
+  historique: HistoriqueTotalSociete[],
+): number | null {
+  const ligne = ligneADate(historique, cibleId, date);
+  if (!ligne) return null;
+  const categorieNormalisee = categorie?.trim() || null;
+  const entree = ligne.actionsParType.find((l) => (l.type ?? null) === categorieNormalisee);
+  return entree?.valeurNominale ?? null;
+}
+
 /** Aperçu en direct du % capital qu'une quantité d'actions représenterait (formulaire de transaction, avant enregistrement). */
 export function apercuPourcentageActions(
   nombre: number | null,
