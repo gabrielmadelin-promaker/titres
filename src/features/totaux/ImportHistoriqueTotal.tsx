@@ -86,7 +86,12 @@ export function ImportHistoriqueTotal({ societeId, comptes, onImport }: Props) {
       }
 
       const lignesErreurs: string[] = [];
-      const actionsParType: LigneActionsParType[] = [];
+      // Fusionne les lignes du fichier qui partagent la même Catégorie
+      // (quantités sommées) : un Compte est unique par Catégorie (voir
+      // ComptesService.AssurerComptesParType), deux lignes distinctes pour la
+      // même Catégorie créeraient sinon un doublon refusé par le formulaire
+      // de saisie manuelle (voir categorieDupliquee).
+      const parCategorie = new Map<string, { type: string | null; quantite: number; valeurNominale: number | null; numero: string }>();
       lignesFichier.forEach((ligne, i) => {
         const quantite = nombreColonne(ligne, "quantité", "quantite", "nombre d'actions", "nombre actions");
         if (quantite === null || quantite === 0) return;
@@ -95,13 +100,25 @@ export function ImportHistoriqueTotal({ societeId, comptes, onImport }: Props) {
           lignesErreurs.push(`Ligne ${i + 2} : numéro de compte trop long (${LONGUEUR_MAX_NUMERO_COMPTE} caractères max).`);
           return;
         }
-        actionsParType.push({
-          type: texteColonne(ligne, "catégorie", "categorie") || null,
-          quantite,
-          valeurNominale: nombreColonne(ligne, "valeur nominale"),
-          numero: numero || genererNumero(),
-        });
+        const type = texteColonne(ligne, "catégorie", "categorie") || null;
+        const valeurNominale = nombreColonne(ligne, "valeur nominale");
+        const cle = type ?? "";
+        const existante = parCategorie.get(cle);
+        if (existante) {
+          existante.quantite += quantite;
+          if (existante.valeurNominale === null && valeurNominale !== null) existante.valeurNominale = valeurNominale;
+          if (!existante.numero && numero) existante.numero = numero;
+        } else {
+          parCategorie.set(cle, { type, quantite, valeurNominale, numero });
+        }
       });
+
+      const actionsParType: LigneActionsParType[] = [...parCategorie.values()].map((l) => ({
+        type: l.type,
+        quantite: l.quantite,
+        valeurNominale: l.valeurNominale,
+        numero: l.numero || genererNumero(),
+      }));
 
       if (actionsParType.length === 0) {
         setErreurs(["Aucune ligne avec une quantité valide (colonne « Quantité », non nulle)."]);
@@ -145,7 +162,8 @@ export function ImportHistoriqueTotal({ societeId, comptes, onImport }: Props) {
         Catégorie. « Date d'effet » (requise), « Devise », « Nombre de droits de vote théorique », « Nombre de
         droits de vote exerçable » (facultatives) sont lues sur la première ligne du fichier ; « Catégorie »,
         « Quantité » (requise, les lignes sans quantité sont ignorées), « Valeur nominale », « Numéro de compte »
-        (facultatives) varient à chaque ligne.
+        (facultatives) varient à chaque ligne. Plusieurs lignes du fichier avec la même Catégorie sont fusionnées en
+        une seule (quantités sommées) : un Compte est unique par Catégorie.
       </p>
       {resultat && <p className="import-result">{resultat}</p>}
       {erreurs.length > 0 && (

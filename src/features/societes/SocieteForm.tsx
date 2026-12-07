@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { HistoriqueTotalSociete, LigneActionsParType, Societe, TypeTitre } from "../../types";
+import { categorieDupliquee } from "../../utils/categorieDuplication";
 import { DEVISE_PAR_DEFAUT, DEVISES } from "../../utils/devises";
 import { ignorerMolette } from "../../utils/dom";
 import { PAYS } from "../../utils/pays";
@@ -37,11 +38,19 @@ export function SocieteForm({ onAdd, onAddHistoriqueTotal, types, onSuccess }: P
   const [actionsParType, setActionsParType] = useState<LigneActionsParType[]>([]);
   const [nombreTotalDroitVoteTheorique, setNombreTotalDroitVoteTheorique] = useState(champVide());
   const [nombreTotalDroitVoteExercable, setNombreTotalDroitVoteExercable] = useState(champVide());
+  const [erreur, setErreur] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const nomPropre = nom.trim();
     if (!nomPropre) return;
+
+    const doublon = categorieDupliquee(actionsParType.map((l) => l.type));
+    if (doublon) {
+      setErreur(`Catégorie « ${doublon} » utilisée sur plusieurs lignes — fusionnez-les en une seule (un Compte est unique par Catégorie).`);
+      return;
+    }
+    setErreur(null);
 
     // En cas d'échec, les champs ne sont pas vidés : l'utilisateur doit
     // pouvoir ajuster sa saisie plutôt que de tout ressaisir depuis zéro.
@@ -197,6 +206,8 @@ export function SocieteForm({ onAdd, onAddHistoriqueTotal, types, onSuccess }: P
           onChange={(e) => setNombreTotalDroitVoteExercable(e.target.value)}
         />
       </div>
+
+      {erreur && <p className="form-error">{erreur}</p>}
 
       <button type="submit" className="btn btn-primary">
         Ajouter la société

@@ -1,4 +1,5 @@
 import type { LigneTransaction, Transaction } from "../types";
+import { categorieDupliquee } from "./categorieDuplication";
 import { DEVISE_PAR_DEFAUT } from "./devises";
 
 /** Représentation "brute" (chaînes de formulaire) d'une ligne (Catégorie, nombre d'actions, Comptes). */
@@ -125,6 +126,10 @@ export function validerChamps(c: TransactionChamps): string | null {
     return "Renseignez le nom de la société vendeuse, ou décochez « Hors groupe » si elle n'est pas connue.";
   }
   if (c.lignes.length === 0) return "Au moins une ligne (Catégorie, nombre d'actions) est requise.";
+  const doublon = categorieDupliquee(c.lignes.map((l) => l.categorie));
+  if (doublon) {
+    return `Catégorie « ${doublon} » utilisée sur plusieurs lignes — fusionnez-les en une seule (un Compte est unique par Catégorie).`;
+  }
   for (const ligne of c.lignes) {
     const nombreActions = Number(ligne.nombreActions);
     if (!ligne.nombreActions || Number.isNaN(nombreActions) || nombreActions === 0) {

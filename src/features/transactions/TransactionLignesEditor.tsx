@@ -1,6 +1,7 @@
 import type { Compte, HistoriqueTotalSociete, Societe, Titre, TypeTitre } from "../../types";
 import { LONGUEUR_MAX_CATEGORIE, LONGUEUR_MAX_NUMERO_COMPTE } from "../../utils/constantes";
 import { formatMontant, formatPourcentage } from "../../utils/format";
+import { categorieDupliquee } from "../../utils/categorieDuplication";
 import { apercuPourcentageActions, valeurNominaleADate } from "../../utils/participations";
 import { apercuPlusValue } from "../../utils/plusValuePreview";
 import type { LigneChamps } from "../../utils/transactionChamps";
@@ -189,6 +190,8 @@ export function TransactionLignesEditor({
     ]);
   }
 
+  const doublon = categorieDupliquee(lignes.map((l) => l.categorie));
+
   return (
     <div className="form-field transaction-lignes">
       <label>Mouvements d'actions, par Catégorie</label>
@@ -303,6 +306,11 @@ export function TransactionLignesEditor({
       <button type="button" className="btn btn-secondary btn-small" onClick={ajouterLigne}>
         + Ajouter une ligne
       </button>
+      {doublon && (
+        <p className="form-error">
+          Catégorie « {doublon} » utilisée sur plusieurs lignes — fusionnez-les en une seule (un Compte est unique par Catégorie).
+        </p>
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
 import type { Compte, HistoriqueTotalSociete, LigneActionsParType, Societe, TypeTitre } from "../../types";
+import { categorieDupliquee } from "../../utils/categorieDuplication";
 import { DEVISE_PAR_DEFAUT, DEVISES } from "../../utils/devises";
 import { ignorerMolette } from "../../utils/dom";
 import { formatDate, formatDecimal, formatNombreActions } from "../../utils/format";
@@ -165,10 +166,17 @@ function FormAjout({ societesTriees, types, onAdd, societeIdVerrouille, derniere
   const [nombreTotalDroitVoteExercable, setNombreTotalDroitVoteExercable] = useState(
     derniereLigne?.nombreTotalDroitVoteExercable?.toString() ?? champVide(),
   );
+  const [erreur, setErreur] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!societeId || !dateEffet) return;
+    const doublon = categorieDupliquee(actionsParType.map((l) => l.type));
+    if (doublon) {
+      setErreur(`Catégorie « ${doublon} » utilisée sur plusieurs lignes — fusionnez-les en une seule (un Compte est unique par Catégorie).`);
+      return;
+    }
+    setErreur(null);
     const reussi = await onAdd({
       societeId,
       dateEffet,
@@ -204,6 +212,7 @@ function FormAjout({ societesTriees, types, onAdd, societeIdVerrouille, derniere
         societeIdVerrouille={societeIdVerrouille}
         idPrefix="totaux-ajout"
       />
+      {erreur && <p className="form-error">{erreur}</p>}
       <button type="submit" className="btn btn-primary">
         Ajouter
       </button>
@@ -231,10 +240,17 @@ function LigneEdition({ ligne, societesTriees, types, onSave, onCancel, societeI
   const [nombreTotalDroitVoteExercable, setNombreTotalDroitVoteExercable] = useState(
     ligne.nombreTotalDroitVoteExercable?.toString() ?? "",
   );
+  const [erreur, setErreur] = useState<string | null>(null);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!societeId || !dateEffet) return;
+    const doublon = categorieDupliquee(actionsParType.map((l) => l.type));
+    if (doublon) {
+      setErreur(`Catégorie « ${doublon} » utilisée sur plusieurs lignes — fusionnez-les en une seule (un Compte est unique par Catégorie).`);
+      return;
+    }
+    setErreur(null);
     onSave({
       societeId,
       dateEffet,
@@ -265,6 +281,7 @@ function LigneEdition({ ligne, societesTriees, types, onSave, onCancel, societeI
         societeIdVerrouille={societeIdVerrouille}
         idPrefix={`totaux-edit-${ligne.id}`}
       />
+      {erreur && <p className="form-error">{erreur}</p>}
       <div className="edit-row-actions">
         <button type="button" className="btn btn-secondary btn-small" onClick={onCancel}>
           Annuler

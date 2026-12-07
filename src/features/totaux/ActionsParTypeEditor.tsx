@@ -1,4 +1,5 @@
 import type { LigneActionsParType, TypeTitre } from "../../types";
+import { categorieDupliquee } from "../../utils/categorieDuplication";
 import { LONGUEUR_MAX_CATEGORIE, LONGUEUR_MAX_NUMERO_COMPTE } from "../../utils/constantes";
 
 interface Props {
@@ -35,6 +36,7 @@ export function ActionsParTypeEditor({ lignes, onChange, types, idPrefix }: Prop
       s + (rentreDansCapital.get(l.type ?? "") === false ? 0 : Number.isFinite(l.quantite) ? l.quantite : 0),
     0,
   );
+  const doublon = categorieDupliquee(lignes.map((l) => l.type));
 
   function modifierLigne(index: number, champs: Partial<LigneActionsParType>) {
     onChange(lignes.map((l, i) => (i === index ? { ...l, ...champs } : l)));
@@ -103,6 +105,11 @@ export function ActionsParTypeEditor({ lignes, onChange, types, idPrefix }: Prop
       <button type="button" className="btn btn-secondary btn-small" onClick={ajouterLigne}>
         + Ajouter une ligne
       </button>
+      {doublon && (
+        <p className="form-error">
+          Catégorie « {doublon} » utilisée sur plusieurs lignes — fusionnez-les en une seule (un Compte est unique par Catégorie).
+        </p>
+      )}
       <p className="actions-par-type-total">
         Total : <strong>{total}</strong>
       </p>

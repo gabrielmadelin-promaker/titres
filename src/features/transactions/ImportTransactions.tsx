@@ -56,7 +56,10 @@ interface GroupeTransaction {
  * ligne, comme une transaction saisie à la main peut porter sur plusieurs
  * Catégories à la fois). Prix de l'action est lu par ligne/Catégorie ;
  * Devise/droits de vote restent partagés pour toute la transaction, lus
- * sur la première ligne du groupe.
+ * sur la première ligne du groupe. Plusieurs lignes du fichier qui, au
+ * sein d'un même groupe, partagent la même Catégorie sont elles-mêmes
+ * fusionnées en une seule (nombre d'actions sommé) : un Compte est unique
+ * par Catégorie.
  */
 export function ImportTransactions({ societes, comptes, onImport }: Props) {
   const [enCours, setEnCours] = useState(false);
@@ -171,7 +174,17 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
         const groupe = groupes.get(cle)!;
         const { premiere } = groupe;
 
-        const lignesTransaction: Transaction["lignes"] = [];
+        // Fusionne les lignes du fichier qui, au sein de ce groupe, partagent
+        // la même Catégorie (nombre d'actions sommé) : un Compte est unique
+        // par Catégorie (voir ComptesService.ResoudreCompte), deux lignes
+        // distinctes pour la même Catégorie créeraient sinon un doublon
+        // refusé par le formulaire de saisie manuelle (voir
+        // categorieDupliquee) et un numéro de compte auto-généré différent
+        // pour chacune.
+        const parCategorie = new Map<
+          string,
+          { categorie: string | null; nombreActions: number; prixAction: number | null; numeroCompteAcheteur: string; numeroCompteVendeur: string }
+        >();
         for (const { ligne, numeroLigne } of groupe.lignesBrutes) {
           const nombreActions = nombreColonne(ligne, "nombre d'actions", "nombre actions");
           if (nombreActions === null || nombreActions === 0) {
@@ -216,19 +229,32 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
             continue;
           }
 
-          lignesTransaction.push({
-            id: "",
-            categorie: texteColonne(ligne, "catégorie", "categorie") || null,
-            nombreActions,
-            prixAction: nombreColonne(ligne, "prix de l'action", "prix action", "prix"),
-            compteAcheteurId: null,
-            compteVendeurId: null,
-            numeroCompteAcheteur: groupe.acheteurId ? numeroFichierAcheteur || genererNumero(groupe.acheteurId, groupe.cibleId) : null,
-            numeroCompteVendeur: groupe.vendeurId ? numeroFichierVendeur || genererNumero(groupe.vendeurId, groupe.cibleId) : null,
-            // Calculée côté API, jamais importée.
-            plusValue: null,
-          });
+          const categorie = texteColonne(ligne, "catégorie", "categorie") || null;
+          const prixAction = nombreColonne(ligne, "prix de l'action", "prix action", "prix");
+          const cle = categorie ?? "";
+          const existante = parCategorie.get(cle);
+          if (existante) {
+            existante.nombreActions += nombreActions;
+            if (existante.prixAction === null && prixAction !== null) existante.prixAction = prixAction;
+            if (!existante.numeroCompteAcheteur && numeroFichierAcheteur) existante.numeroCompteAcheteur = numeroFichierAcheteur;
+            if (!existante.numeroCompteVendeur && numeroFichierVendeur) existante.numeroCompteVendeur = numeroFichierVendeur;
+          } else {
+            parCategorie.set(cle, { categorie, nombreActions, prixAction, numeroCompteAcheteur: numeroFichierAcheteur, numeroCompteVendeur: numeroFichierVendeur });
+          }
         }
+
+        const lignesTransaction: Transaction["lignes"] = [...parCategorie.values()].map((l) => ({
+          id: "",
+          categorie: l.categorie,
+          nombreActions: l.nombreActions,
+          prixAction: l.prixAction,
+          compteAcheteurId: null,
+          compteVendeurId: null,
+          numeroCompteAcheteur: groupe.acheteurId ? l.numeroCompteAcheteur || genererNumero(groupe.acheteurId, groupe.cibleId) : null,
+          numeroCompteVendeur: groupe.vendeurId ? l.numeroCompteVendeur || genererNumero(groupe.vendeurId, groupe.cibleId) : null,
+          // Calculée côté API, jamais importée.
+          plusValue: null,
+        }));
 
         if (lignesTransaction.length === 0) {
           lignesErreurs.push(`« ${groupe.acheteurNomExterne ?? groupe.acheteurId} » / « ${groupe.date} » : aucune ligne valide, transaction ignorée.`);
@@ -299,7 +325,8 @@ export function ImportTransactions({ societes, comptes, onImport }: Props) {
         comptent que si un nouveau compte doit être créé pour l'acheteur/le vendeur, sinon généré automatiquement.
         Une transaction par couple Acheteur/Cible/Date/Vendeur : plusieurs lignes du fichier avec le même couple
         forment une seule transaction à plusieurs Catégories (Prix de l'action propre à chaque ligne ; Devise/droits
-        de vote lus sur la première ligne du groupe).
+        de vote lus sur la première ligne du groupe). Au sein d'un même couple, les lignes partageant la même
+        Catégorie sont fusionnées en une seule (nombre d'actions sommé).
         « Cible » doit être une société déjà importée ; « Acheteur »/« Vendeur » non reconnus sont importés tels
         quels comme sociétés hors groupe. Les pourcentages (anciens fichiers) ne sont plus acceptés à l'import : ils
         sont désormais calculés automatiquement à partir du nombre d'actions et du total émis par la société cible.
