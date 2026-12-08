@@ -3,8 +3,9 @@ import type { Compte, HistoriqueTotalSociete, Societe, Transaction, TypeTitre } 
 import { formatDecimal, formatNombreActions, formatPourcentage } from "../../utils/format";
 import { valeurGlobale } from "../../utils/participations";
 import { PAYS } from "../../utils/pays";
+import { ligneExportTotal } from "../../utils/totauxExport";
 import { basculerTri, comparerValeurs, flecheTri, type EtatTri } from "../../utils/tri";
-import { exporterXlsx } from "../../utils/xlsxExport";
+import { exporterXlsxMultiFeuilles } from "../../utils/xlsxExport";
 import { HistoriqueTotauxPanel } from "../totaux/HistoriqueTotauxPanel";
 
 interface Props {
@@ -258,6 +259,8 @@ export function SocietesTable({
     });
   }
 
+  const nomParId = useMemo(() => new Map(societes.map((s) => [s.id, s.nom])), [societes]);
+
   const lignes = useMemo<LigneAffichee[]>(
     () =>
       societes.map((s) => {
@@ -290,15 +293,33 @@ export function SocietesTable({
   }, [lignes, tri]);
 
   function exporter() {
-    return exporterXlsx(
-      "societes.xlsx",
-      "Sociétés",
-      triees.map((l) => {
-        const ligne: Record<string, string | number> = { Société: l.societe.nom };
-        for (const c of colonnesAffichees) ligne[c.label] = c.valeur(l) ?? "";
-        return ligne;
-      }),
-    );
+    // Les Totaux exportés se limitent aux sociétés affichées par CE tableau
+    // (donc déjà filtrées, si ce tableau venait à l'être un jour) — jamais à
+    // l'ensemble de la base, pour rester cohérent avec la feuille Sociétés.
+    const societesAffichees = new Set(triees.map((l) => l.societe.id));
+    const totauxAffiches = historiqueTotaux
+      .filter((h) => societesAffichees.has(h.societeId))
+      .slice()
+      .sort((a, b) => {
+        const nomA = nomParId.get(a.societeId) ?? "";
+        const nomB = nomParId.get(b.societeId) ?? "";
+        return nomA.localeCompare(nomB, "fr") || a.dateEffet.localeCompare(b.dateEffet);
+      });
+
+    return exporterXlsxMultiFeuilles("societes.xlsx", [
+      {
+        nom: "Sociétés",
+        lignes: triees.map((l) => {
+          const ligne: Record<string, string | number> = { Société: l.societe.nom };
+          for (const c of colonnesAffichees) ligne[c.label] = c.valeur(l) ?? "";
+          return ligne;
+        }),
+      },
+      {
+        nom: "Totaux",
+        lignes: totauxAffiches.map((h) => ligneExportTotal(h, types, nomParId.get(h.societeId) ?? "(supprimée)")),
+      },
+    ]);
   }
 
   if (societes.length === 0) {

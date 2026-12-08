@@ -5,6 +5,7 @@ import { DEVISE_PAR_DEFAUT, DEVISES } from "../../utils/devises";
 import { ignorerMolette } from "../../utils/dom";
 import { formatDate, formatDecimal, formatNombreActions } from "../../utils/format";
 import { basculerTri, comparerValeurs, flecheTri, type EtatTri } from "../../utils/tri";
+import { ligneExportTotal } from "../../utils/totauxExport";
 import { exporterXlsx } from "../../utils/xlsxExport";
 import { ActionsParTypeEditor } from "./ActionsParTypeEditor";
 import { ImportHistoriqueTotal } from "./ImportHistoriqueTotal";
@@ -340,19 +341,7 @@ export function HistoriqueTotauxPanel({ societes, historique, types, comptes, on
     return exporterXlsx(
       "totaux-societes.xlsx",
       "Totaux",
-      triees.map((h) => ({
-        ...(societeIdVerrouille ? {} : { Société: nomDe(h.societeId) }),
-        "Date d'effet": h.dateEffet,
-        Devise: h.devise,
-        "Nombre total d'actions": totalActions(h.actionsParType, types) || "",
-        "Détail par Catégorie": h.actionsParType.map((l) => `${l.type ?? "(non précisé)"} : ${l.quantite}`).join(", "),
-        "Valeur nominale par Catégorie": h.actionsParType
-          .filter((l) => l.valeurNominale !== null)
-          .map((l) => `${l.type ?? "(non précisé)"} : ${l.valeurNominale}`)
-          .join(", "),
-        "Nombre total de droits de vote théorique": h.nombreTotalDroitVoteTheorique ?? "",
-        "Nombre total de droits de vote exerçable": h.nombreTotalDroitVoteExercable ?? "",
-      })),
+      triees.map((h) => ligneExportTotal(h, types, societeIdVerrouille ? null : nomDe(h.societeId))),
     );
   }
 
