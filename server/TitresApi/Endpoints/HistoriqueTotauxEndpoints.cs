@@ -2,10 +2,9 @@ using Dapper;
 using Microsoft.Data.SqlClient;
 
 // Opérations CRUD sur l'historique des totaux émis par société
-// (dbo.HistoriqueTotauxSociete + dbo.HistoriqueTotalActionsType) ; la
-// garantie d'existence des Comptes associés à chaque Catégorie (voir
-// ComptesService.AssurerComptesParType) fait partie de la même transaction
-// SQL que l'écriture des totaux.
+// (dbo.HistoriqueTotauxSociete + dbo.HistoriqueTotalActionsType) — purement
+// informatif, jamais de Compte ni de lot créé à partir de ces données
+// (voir LigneActionsParType et ComptesService).
 static class HistoriqueTotauxEndpoints
 {
     // Enregistre les routes /api/historique-totaux-societe.
@@ -46,13 +45,6 @@ static class HistoriqueTotauxEndpoints
                     await conn.ExecuteAsync(
                         "INSERT INTO dbo.HistoriqueTotalActionsType (Id, HistoriqueTotalSocieteId, Type, Quantite, ValeurNominale) VALUES (NEWID(), @id, @Type, @Quantite, @ValeurNominale)",
                         new { id, ligne.Type, ligne.Quantite, ligne.ValeurNominale }, sqlTx);
-
-                var erreurComptes = await ComptesService.AssurerComptesParType(conn, sqlTx, input.SocieteId, lignesActions);
-                if (erreurComptes is not null)
-                {
-                    await sqlTx.RollbackAsync();
-                    return Results.BadRequest(erreurComptes);
-                }
 
                 await sqlTx.CommitAsync();
             }
@@ -102,13 +94,6 @@ static class HistoriqueTotauxEndpoints
                         await conn.ExecuteAsync(
                             "INSERT INTO dbo.HistoriqueTotalActionsType (Id, HistoriqueTotalSocieteId, Type, Quantite, ValeurNominale) VALUES (NEWID(), @id, @Type, @Quantite, @ValeurNominale)",
                             new { id, ligne.Type, ligne.Quantite, ligne.ValeurNominale }, sqlTx);
-
-                    var erreurComptes = await ComptesService.AssurerComptesParType(conn, sqlTx, input.SocieteId, lignesActions);
-                    if (erreurComptes is not null)
-                    {
-                        await sqlTx.RollbackAsync();
-                        return Results.BadRequest(erreurComptes);
-                    }
                 }
 
                 await sqlTx.CommitAsync();

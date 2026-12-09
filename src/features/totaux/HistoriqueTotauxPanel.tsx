@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
-import type { Compte, HistoriqueTotalSociete, LigneActionsParType, Societe, TypeTitre } from "../../types";
+import type { HistoriqueTotalSociete, LigneActionsParType, Societe, TypeTitre } from "../../types";
 import { categorieDupliquee } from "../../utils/categorieDuplication";
 import { DEVISE_PAR_DEFAUT, DEVISES } from "../../utils/devises";
 import { ignorerMolette } from "../../utils/dom";
@@ -14,8 +14,6 @@ interface Props {
   societes: Societe[];
   historique: HistoriqueTotalSociete[];
   types: TypeTitre[];
-  /** Pour générer un numéro de compte automatique à l'import si un nouveau compte doit être créé (voir ImportHistoriqueTotal). */
-  comptes: Compte[];
   onAdd: (ligne: Omit<HistoriqueTotalSociete, "id">) => Promise<boolean>;
   onUpdate: (id: string, ligne: Omit<HistoriqueTotalSociete, "id">) => void;
   onDelete: (id: string) => void;
@@ -174,7 +172,7 @@ function FormAjout({ societesTriees, types, onAdd, societeIdVerrouille, derniere
     if (!societeId || !dateEffet) return;
     const doublon = categorieDupliquee(actionsParType.map((l) => l.type));
     if (doublon) {
-      setErreur(`Catégorie « ${doublon} » utilisée sur plusieurs lignes — fusionnez-les en une seule (un Compte est unique par Catégorie).`);
+      setErreur(`Catégorie « ${doublon} » utilisée sur plusieurs lignes — fusionnez-les en une seule (une seule quantité par Catégorie et par date d'effet).`);
       return;
     }
     setErreur(null);
@@ -248,7 +246,7 @@ function LigneEdition({ ligne, societesTriees, types, onSave, onCancel, societeI
     if (!societeId || !dateEffet) return;
     const doublon = categorieDupliquee(actionsParType.map((l) => l.type));
     if (doublon) {
-      setErreur(`Catégorie « ${doublon} » utilisée sur plusieurs lignes — fusionnez-les en une seule (un Compte est unique par Catégorie).`);
+      setErreur(`Catégorie « ${doublon} » utilisée sur plusieurs lignes — fusionnez-les en une seule (une seule quantité par Catégorie et par date d'effet).`);
       return;
     }
     setErreur(null);
@@ -296,7 +294,7 @@ function LigneEdition({ ligne, societesTriees, types, onSave, onCancel, societeI
 }
 
 /** Historique des totaux émis (DV théorique/exerçable + ventilation par Catégorie) d'une ou toutes les sociétés. */
-export function HistoriqueTotauxPanel({ societes, historique, types, comptes, onAdd, onUpdate, onDelete, societeIdVerrouille }: Props) {
+export function HistoriqueTotauxPanel({ societes, historique, types, onAdd, onUpdate, onDelete, societeIdVerrouille }: Props) {
   const [tri, setTri] = useState<EtatTri<Colonne>>({ colonne: "societe", sens: "asc" });
   const [filtreSocieteId, setFiltreSocieteId] = useState("");
   const [ligneEditee, setLigneEditee] = useState<string | null>(null);
@@ -355,7 +353,7 @@ export function HistoriqueTotauxPanel({ societes, historique, types, comptes, on
         societeIdVerrouille={societeIdVerrouille}
         derniereLigne={derniereLigne}
       />
-      {societeIdVerrouille && <ImportHistoriqueTotal societeId={societeIdVerrouille} comptes={comptes} onImport={onAdd} />}
+      {societeIdVerrouille && <ImportHistoriqueTotal societeId={societeIdVerrouille} onImport={onAdd} />}
 
       <h3>Historique</h3>
       <div className="table-toolbar">

@@ -1,6 +1,5 @@
 import { useState } from "react";
-import type { Compte, HistoriqueTotalSociete, LigneActionsParType } from "../../types";
-import { LONGUEUR_MAX_NUMERO_COMPTE } from "../../utils/constantes";
+import type { HistoriqueTotalSociete, LigneActionsParType } from "../../types";
 import { DEVISE_PAR_DEFAUT } from "../../utils/devises";
 import { exporterModeleXlsx } from "../../utils/xlsxExport";
 import { dateExcelVersIso, lireFeuilleXlsx, nombreColonne, texteColonne, valeurColonne } from "../../utils/xlsxImport";
@@ -8,8 +7,6 @@ import { dateExcelVersIso, lireFeuilleXlsx, nombreColonne, texteColonne, valeurC
 interface Props {
   /** Toujours rendu pour une société déjà choisie : la société cible de la ligne importée (voir societeIdVerrouille sur HistoriqueTotauxPanel). */
   societeId: string;
-  /** Pour générer un numéro de compte automatique (voir genererNumero) si un nouveau compte doit être créé. */
-  comptes: Compte[];
   onImport: (ligne: Omit<HistoriqueTotalSociete, "id">) => Promise<boolean>;
 }
 
@@ -22,7 +19,6 @@ const COLONNES_MODELE = [
   "Catégorie",
   "Quantité",
   "Valeur nominale",
-  "Numéro de compte",
 ];
 
 /**
@@ -30,10 +26,10 @@ const COLONNES_MODELE = [
  * un fichier .xlsx — une ligne du fichier par Catégorie (contrairement aux
  * imports Sociétés/Transactions, qui ajoutent plusieurs lignes à la fois).
  * Date d'effet/Devise/droits de vote sont lus sur la première ligne du
- * fichier (une seule valeur par import), Catégorie/Quantité/Valeur
- * nominale/Numéro varient ligne à ligne.
+ * fichier (une seule valeur par import), Catégorie/Quantité/Valeur nominale
+ * varient ligne à ligne.
  */
-export function ImportHistoriqueTotal({ societeId, comptes, onImport }: Props) {
+export function ImportHistoriqueTotal({ societeId, onImport }: Props) {
   const [enCours, setEnCours] = useState(false);
   const [resultat, setResultat] = useState<string | null>(null);
   const [erreurs, setErreurs] = useState<string[]>([]);
@@ -76,30 +72,15 @@ export function ImportHistoriqueTotal({ societeId, comptes, onImport }: Props) {
         "nombre dv exercable",
       );
 
-      // Même convention que ComptesService.ResoudreCompte (numéro auto-généré
-      // si absent) : la société est sa propre détentrice pour ces Comptes
-      // (voir ComptesService.AssurerComptesParType).
-      let rangGenere = comptes.filter((c) => c.detenteurId === societeId && c.societeEmettriceId === societeId).length;
-      function genererNumero(): string {
-        rangGenere += 1;
-        return String(rangGenere);
-      }
-
-      const lignesErreurs: string[] = [];
       // Fusionne les lignes du fichier qui partagent la même Catégorie
-      // (quantités sommées) : un Compte est unique par Catégorie (voir
-      // ComptesService.AssurerComptesParType), deux lignes distinctes pour la
-      // même Catégorie créeraient sinon un doublon refusé par le formulaire
-      // de saisie manuelle (voir categorieDupliquee).
-      const parCategorie = new Map<string, { type: string | null; quantite: number; valeurNominale: number | null; numero: string }>();
-      lignesFichier.forEach((ligne, i) => {
+      // (quantités sommées) : une seule quantité par Catégorie et par date
+      // d'effet, deux lignes distinctes pour la même Catégorie créeraient
+      // sinon un doublon refusé par le formulaire de saisie manuelle (voir
+      // categorieDupliquee).
+      const parCategorie = new Map<string, { type: string | null; quantite: number; valeurNominale: number | null }>();
+      lignesFichier.forEach((ligne) => {
         const quantite = nombreColonne(ligne, "quantité", "quantite", "nombre d'actions", "nombre actions");
         if (quantite === null || quantite === 0) return;
-        const numero = texteColonne(ligne, "numéro de compte", "numero de compte", "numéro", "numero");
-        if (numero.length > LONGUEUR_MAX_NUMERO_COMPTE) {
-          lignesErreurs.push(`Ligne ${i + 2} : numéro de compte trop long (${LONGUEUR_MAX_NUMERO_COMPTE} caractères max).`);
-          return;
-        }
         const type = texteColonne(ligne, "catégorie", "categorie") || null;
         const valeurNominale = nombreColonne(ligne, "valeur nominale");
         const cle = type ?? "";
@@ -107,18 +88,12 @@ export function ImportHistoriqueTotal({ societeId, comptes, onImport }: Props) {
         if (existante) {
           existante.quantite += quantite;
           if (existante.valeurNominale === null && valeurNominale !== null) existante.valeurNominale = valeurNominale;
-          if (!existante.numero && numero) existante.numero = numero;
         } else {
-          parCategorie.set(cle, { type, quantite, valeurNominale, numero });
+          parCategorie.set(cle, { type, quantite, valeurNominale });
         }
       });
 
-      const actionsParType: LigneActionsParType[] = [...parCategorie.values()].map((l) => ({
-        type: l.type,
-        quantite: l.quantite,
-        valeurNominale: l.valeurNominale,
-        numero: l.numero || genererNumero(),
-      }));
+      const actionsParType: LigneActionsParType[] = [...parCategorie.values()];
 
       if (actionsParType.length === 0) {
         setErreurs(["Aucune ligne avec une quantité valide (colonne « Quantité », non nulle)."]);
@@ -134,7 +109,7 @@ export function ImportHistoriqueTotal({ societeId, comptes, onImport }: Props) {
         nombreTotalDroitVoteExercable,
       });
       setResultat(reussi ? "Ligne de totaux importée." : null);
-      setErreurs(lignesErreurs);
+      setErreurs([]);
     } catch {
       setErreurs(["Impossible de lire ce fichier. Vérifiez qu'il s'agit bien d'un .xlsx valide."]);
     } finally {
@@ -161,9 +136,9 @@ export function ImportHistoriqueTotal({ societeId, comptes, onImport }: Props) {
         Une seule ligne de totaux par import, pour la société déjà choisie ci-dessus : une ligne du fichier par
         Catégorie. « Date d'effet » (requise), « Devise », « Nombre de droits de vote théorique », « Nombre de
         droits de vote exerçable » (facultatives) sont lues sur la première ligne du fichier ; « Catégorie »,
-        « Quantité » (requise, les lignes sans quantité sont ignorées), « Valeur nominale », « Numéro de compte »
-        (facultatives) varient à chaque ligne. Plusieurs lignes du fichier avec la même Catégorie sont fusionnées en
-        une seule (quantités sommées) : un Compte est unique par Catégorie.
+        « Quantité » (requise, les lignes sans quantité sont ignorées), « Valeur nominale » (facultatives) varient à
+        chaque ligne. Plusieurs lignes du fichier avec la même Catégorie sont fusionnées en une seule (quantités
+        sommées).
       </p>
       {resultat && <p className="import-result">{resultat}</p>}
       {erreurs.length > 0 && (

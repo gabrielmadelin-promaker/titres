@@ -11,19 +11,18 @@ export interface Societe {
   lei: string | null;
 }
 
-/** Une ligne (= un Type) de la ventilation du nombre d'actions d'une société à une date d'effet donnée. */
+/**
+ * Une ligne (= un Type) de la ventilation du nombre d'actions d'une société
+ * à une date d'effet donnée — purement informatif : aucun Compte n'est créé
+ * ni résolu à partir de ces données (voir Compte), seules les Transactions
+ * alimentent les Comptes et le suivi FIFO.
+ */
 export interface LigneActionsParType {
   /** Lettre de catégorie (A/B/C...), ou null pour une quantité non ventilée (donnée ancienne). */
   type: string | null;
   quantite: number;
   /** Valeur nominale de cette Catégorie à cette date d'effet (devise : voir HistoriqueTotalSociete.devise). */
   valeurNominale: number | null;
-  /**
-   * Écriture seule : numéro à donner au Compte de la société émettrice pour
-   * cette Catégorie s'il doit être créé (voir Compte.numero) — ignoré si un
-   * Compte existe déjà, jamais renvoyé par l'API (toujours null en lecture).
-   */
-  numero?: string | null;
 }
 
 /**

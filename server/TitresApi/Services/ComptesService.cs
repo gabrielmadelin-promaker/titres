@@ -3,8 +3,9 @@ using Dapper;
 using Microsoft.Data.SqlClient;
 
 // Règles métier autour de dbo.Comptes : résolution automatique (jamais de
-// création manuelle, voir ResoudreCompte) et garantie d'existence d'un
-// compte par Catégorie émise par une société (AssurerComptesParType).
+// création manuelle, voir ResoudreCompte) — uniquement à partir des
+// Transactions, jamais des Totaux (purement informatifs, voir
+// LigneActionsParType).
 static class ComptesService
 {
     public const string ColonnesCompte = "Id, DetenteurId, DetenteurNomExterne, SocieteEmettriceId, Type, Nom, Numero";
@@ -95,27 +96,4 @@ static class ComptesService
         return (null, nouveauCompteId);
     }
 
-    // S'assure qu'un Compte existe pour chaque ligne de ventilation par
-    // Catégorie du nombre d'actions d'une société (voir dbo.HistoriqueTotalActionsType) :
-    // la société est traitée comme sa propre détentrice par défaut (pool des
-    // actions émises mais pas encore distribuées à un actionnaire précis), afin
-    // qu'un Compte existe déjà à choisir comme vendeur lors de la première
-    // transaction qui distribue réellement ces actions.
-    public static async Task<string?> AssurerComptesParType(SqlConnection conn, IDbTransaction tx, Guid societeId, List<LigneActionsParType> lignes)
-    {
-        if (lignes.Count == 0)
-            return null;
-        var nomSociete = await conn.QuerySingleOrDefaultAsync<string>(
-            "SELECT Nom FROM dbo.Societes WHERE Id = @societeId", new { societeId }, tx);
-        if (nomSociete is null)
-            return null;
-
-        foreach (var ligne in lignes)
-        {
-            var (erreur, _) = await ResoudreCompte(conn, tx, null, societeId, null, societeId, nomSociete, ligne.Type, "la société émettrice", ligne.Numero);
-            if (erreur is not null)
-                return erreur;
-        }
-        return null;
-    }
 }

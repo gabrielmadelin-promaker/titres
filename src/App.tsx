@@ -112,9 +112,9 @@ function App() {
   }, [utilisateurConnecte]);
 
   // La table des lots d'Actions, et potentiellement de nouveaux Comptes
-  // (voir ComptesService.ResoudreCompte/AssurerComptesParType), sont générés
-  // côté serveur à chaque création/modification/suppression de transaction,
-  // ou à chaque écriture des totaux par Catégorie d'une société : impossible
+  // (voir ComptesService.ResoudreCompte), sont générés côté serveur à chaque
+  // création/modification/suppression de transaction — jamais à l'écriture
+  // des totaux par Catégorie d'une société, purement informatifs. Impossible
   // de les mettre à jour de façon optimiste côté client (la logique de
   // synchro n'est pas dupliquée ici), on les recharge donc après coup — sans
   // ça, un Compte tout juste créé reste absent de la liste locale et
@@ -163,10 +163,6 @@ function App() {
       const creee = await api.creerHistoriqueTotal(ligne);
       setHistoriqueTotaux((prev) => [...prev, creee]);
       setErreur(null);
-      // Un Compte peut avoir été créé pour une nouvelle Catégorie (voir
-      // ComptesService.AssurerComptesParType) : la liste locale des Comptes
-      // doit être rechargée, sans quoi il resterait affiché "(supprimé)".
-      await rechargerTitresEtComptes();
       return true;
     } catch (e) {
       gererErreur(e, "Impossible d'ajouter cette ligne d'historique");
@@ -180,7 +176,6 @@ function App() {
     try {
       await api.modifierHistoriqueTotal(id, champs);
       setErreur(null);
-      await rechargerTitresEtComptes();
     } catch (e) {
       setHistoriqueTotaux(avant);
       gererErreur(e, "Impossible de modifier cette ligne d'historique");
@@ -357,12 +352,7 @@ function App() {
       }
     }
     if (societesCreees.length > 0) setSocietes((prev) => [...prev, ...societesCreees]);
-    if (historiqueCree.length > 0) {
-      setHistoriqueTotaux((prev) => [...prev, ...historiqueCree]);
-      // Un Compte peut avoir été créé pour une nouvelle Catégorie (voir
-      // ComptesService.AssurerComptesParType) : la liste locale doit être rechargée.
-      await rechargerTitresEtComptes();
-    }
+    if (historiqueCree.length > 0) setHistoriqueTotaux((prev) => [...prev, ...historiqueCree]);
     return { ajoutees: societesCreees.length, erreurs: erreursImport };
   }
 
@@ -486,7 +476,6 @@ function App() {
                 historiqueTotaux={historiqueTotaux}
                 transactions={transactions}
                 types={types}
-                comptes={comptes}
                 onDelete={supprimerSociete}
                 onUpdate={modifierSociete}
                 onAddHistoriqueTotal={ajouterHistoriqueTotal}

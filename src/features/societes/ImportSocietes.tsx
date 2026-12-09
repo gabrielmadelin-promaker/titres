@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { HistoriqueTotalSociete, LigneActionsParType, Societe } from "../../types";
-import { LONGUEUR_MAX_NUMERO_COMPTE } from "../../utils/constantes";
 import { DEVISE_PAR_DEFAUT } from "../../utils/devises";
 import { exporterModeleXlsx } from "../../utils/xlsxExport";
 import {
@@ -39,7 +38,6 @@ const COLONNES_MODELE = [
   "Catégorie",
   "Quantité",
   "Valeur nominale",
-  "Numéro de compte",
 ];
 
 /**
@@ -110,28 +108,14 @@ export function ImportSocietes({ societes, onImport }: Props) {
         const dateEffet = dateExcelVersIso(valeurColonne(premiere, "date d'effet", "date effet", "date"));
         if (!dateEffet) return { societe, totaux: null };
 
-        // Société jamais vue auparavant (sinon ignorée plus haut) : aucun
-        // Compte ne peut déjà exister pour elle, le rang auto-généré part
-        // donc toujours de 1 (même logique que ImportHistoriqueTotal, mais
-        // sans avoir besoin de connaître les Comptes existants ici).
-        let rangGenere = 0;
         const actionsParType: LigneActionsParType[] = [];
         for (const ligne of lignesCategorie) {
           const quantite = nombreColonne(ligne, "quantité", "quantite", "nombre d'actions", "nombre actions");
           if (quantite === null || quantite === 0) continue;
-          const numero = texteColonne(ligne, "numéro de compte", "numero de compte", "numéro", "numero");
-          if (numero.length > LONGUEUR_MAX_NUMERO_COMPTE) {
-            ignorees.push(
-              `« ${nom} » : numéro de compte trop long (${LONGUEUR_MAX_NUMERO_COMPTE} caractères max), totaux non importés.`,
-            );
-            return { societe, totaux: null };
-          }
-          rangGenere += 1;
           actionsParType.push({
             type: texteColonne(ligne, "catégorie", "categorie") || null,
             quantite,
             valeurNominale: nombreColonne(ligne, "valeur nominale"),
-            numero: numero || String(rangGenere),
           });
         }
         if (actionsParType.length === 0) return { societe, totaux: null };
@@ -195,7 +179,7 @@ export function ImportSocietes({ societes, onImport }: Props) {
         (facultatives, une société = un Nom). Totaux facultatifs, au plus une ligne de totaux par société (« Date
         d'effet », « Devise », « Nombre de droits de vote théorique », « Nombre de droits de vote exerçable », lues
         sur la première ligne de la société) : plusieurs lignes avec le même Nom pour ventiler les totaux par
-        Catégorie (« Catégorie », « Quantité », « Valeur nominale », « Numéro de compte »).
+        Catégorie (« Catégorie », « Quantité », « Valeur nominale »).
       </p>
       {resultat && <p className="import-result">{resultat}</p>}
       {erreurs.length > 0 && (

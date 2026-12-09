@@ -21,13 +21,12 @@ record SocieteUpdate(string? Nom, string? Isin, string? CodeMnemonique, string? 
 // Une ligne (= un Type) de la ventilation du nombre d'actions d'une société
 // à une date d'effet donnée (voir HistoriqueTotalSociete). ValeurNominale
 // est propre à cette Catégorie (pas à la société, voir Societe) — sa
-// devise est celle du parent, HistoriqueTotalSociete.Devise. Numero : champ
-// d'entrée uniquement (jamais stocké sur HistoriqueTotalActionsType, donc
-// toujours null en lecture) — numéro personnalisé à donner au Compte de la
-// société émettrice pour cette Catégorie s'il doit être créé (voir
-// ComptesService.AssurerComptesParType/ResoudreCompte), ignoré si un Compte
-// existe déjà pour cette Catégorie.
-record LigneActionsParType(string? Type, decimal Quantite, decimal? ValeurNominale = null, string? Numero = null);
+// devise est celle du parent, HistoriqueTotalSociete.Devise. Purement
+// informatif : aucun Compte n'est créé ni résolu à partir des Totaux, qui
+// ne décrivent que la structure du capital de la société, jamais un
+// mouvement de titres — seules les Transactions alimentent les Comptes et
+// le suivi FIFO (voir TitresLotsService).
+record LigneActionsParType(string? Type, decimal Quantite, decimal? ValeurNominale = null);
 
 // Projection brute d'une ligne de dbo.HistoriqueTotalActionsType, avec
 // l'id de son parent — utilisée uniquement pour regrouper les lignes par

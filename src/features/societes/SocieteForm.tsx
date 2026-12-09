@@ -47,7 +47,7 @@ export function SocieteForm({ onAdd, onAddHistoriqueTotal, types, onSuccess }: P
 
     const doublon = categorieDupliquee(actionsParType.map((l) => l.type));
     if (doublon) {
-      setErreur(`Catégorie « ${doublon} » utilisée sur plusieurs lignes — fusionnez-les en une seule (un Compte est unique par Catégorie).`);
+      setErreur(`Catégorie « ${doublon} » utilisée sur plusieurs lignes — fusionnez-les en une seule (une seule quantité par Catégorie et par date d'effet).`);
       return;
     }
     setErreur(null);
