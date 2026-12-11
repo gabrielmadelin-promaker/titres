@@ -50,7 +50,24 @@ static class SocietesEndpoints
         app.MapDelete("/api/societes/{id:guid}", async (Guid id) =>
         {
             await using var conn = new SqlConnection(ConnectionString());
-            await conn.ExecuteAsync("DELETE FROM dbo.Societes WHERE Id = @id", new { id });
+            await conn.OpenAsync();
+            await using var sqlTx = await conn.BeginTransactionAsync();
+            try
+            {
+                await conn.ExecuteAsync("DELETE FROM dbo.Societes WHERE Id = @id", new { id }, sqlTx);
+                // Pas de suppression en cascade des Comptes de cette société
+                // (ses Transactions, elles non plus jamais supprimées en
+                // cascade, peuvent continuer à les référencer — affichées
+                // "(supprimée)") : seuls ceux qu'aucune ligne de transaction
+                // ne référence plus sont purgés (voir PurgerComptesOrphelins).
+                await ComptesService.PurgerComptesOrphelins(conn, sqlTx);
+                await sqlTx.CommitAsync();
+            }
+            catch
+            {
+                await sqlTx.RollbackAsync();
+                throw;
+            }
             return Results.NoContent();
         });
     }

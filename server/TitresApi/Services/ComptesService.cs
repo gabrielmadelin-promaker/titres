@@ -96,4 +96,26 @@ static class ComptesService
         return (null, nouveauCompteId);
     }
 
+    // Supprime tout Compte qui n'est plus référencé par aucune ligne de
+    // transaction (comme acheteur ou comme vendeur) : un Compte n'existe que
+    // pour ça (voir ResoudreCompte ci-dessus — les Totaux n'en créent plus,
+    // voir LigneActionsParType), donc une fois qu'aucune ligne ne le
+    // référence plus — sa transaction supprimée, modifiée pour viser un
+    // autre Compte, ou toutes les transactions de la base vidées — il n'a
+    // plus de raison d'exister et ne doit pas s'accumuler indéfiniment. À
+    // appeler après toute écriture qui modifie dbo.TransactionLignes (POST/
+    // PUT/DELETE /api/transactions) et après la suppression d'une société
+    // (ses propres Comptes peuvent devenir orphelins avec elle). dbo.Actions
+    // n'a pas besoin d'être vérifiée séparément : entièrement recalculée à
+    // partir de dbo.TransactionLignes (voir TitresLotsService), elle ne
+    // référence jamais un Compte que TransactionLignes ne référence déjà.
+    public static async Task PurgerComptesOrphelins(SqlConnection conn, IDbTransaction tx)
+    {
+        await conn.ExecuteAsync(
+            "DELETE FROM dbo.Comptes WHERE Id NOT IN (" +
+            "SELECT CompteAcheteurId FROM dbo.TransactionLignes WHERE CompteAcheteurId IS NOT NULL " +
+            "UNION SELECT CompteVendeurId FROM dbo.TransactionLignes WHERE CompteVendeurId IS NOT NULL" +
+            ")",
+            transaction: tx);
+    }
 }

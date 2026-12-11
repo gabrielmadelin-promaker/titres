@@ -2,8 +2,9 @@ using Dapper;
 using Microsoft.Data.SqlClient;
 
 // Opérations CRUD sur les transactions (dbo.Transactions + dbo.TransactionLignes) —
-// chaque écriture synchronise aussi les comptes (ComptesService) et les lots
-// de titres (TitresLotsService) dans la même transaction SQL.
+// chaque écriture synchronise aussi les comptes (ComptesService : résolution
+// à l'écriture, purge des orphelins après coup) et les lots de titres
+// (TitresLotsService) dans la même transaction SQL.
 static class TransactionsEndpoints
 {
     // Enregistre les routes /api/transactions.
@@ -69,6 +70,7 @@ static class TransactionsEndpoints
                 }
 
                 await TitresLotsService.RecalculerTousLesLots(conn, sqlTx);
+                await ComptesService.PurgerComptesOrphelins(conn, sqlTx);
 
                 await sqlTx.CommitAsync();
             }
@@ -141,6 +143,7 @@ static class TransactionsEndpoints
                     }
 
                     await TitresLotsService.RecalculerTousLesLots(conn, sqlTx);
+                    await ComptesService.PurgerComptesOrphelins(conn, sqlTx);
                 }
 
                 await sqlTx.CommitAsync();
@@ -168,6 +171,7 @@ static class TransactionsEndpoints
                 // TransactionLignes est supprimée en cascade (ON DELETE CASCADE) avec sa transaction.
                 await conn.ExecuteAsync("DELETE FROM dbo.Transactions WHERE Id = @id", new { id }, sqlTx);
                 await TitresLotsService.RecalculerTousLesLots(conn, sqlTx);
+                await ComptesService.PurgerComptesOrphelins(conn, sqlTx);
                 await sqlTx.CommitAsync();
             }
             catch

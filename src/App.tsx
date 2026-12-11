@@ -251,10 +251,15 @@ function App() {
   }
 
   async function supprimerSociete(id: string) {
-    // Pas de suppression en cascade (choix délibéré, voir sql/schema.sql) :
-    // une société supprimée laisse des références orphelines plutôt que
-    // d'effacer silencieusement tout son historique. On prévient juste
-    // précisément de ce qui va rester orphelin, pour une décision éclairée.
+    // Pas de suppression en cascade des transactions/totaux (choix délibéré,
+    // voir sql/schema.sql) : une société supprimée y laisse des références
+    // orphelines plutôt que d'effacer silencieusement tout son historique.
+    // Les Comptes suivent une règle différente : ceux de cette société
+    // qu'aucune transaction ne référence plus sont, eux, automatiquement
+    // supprimés par le serveur (voir ComptesService.PurgerComptesOrphelins)
+    // — seuls ceux encore utilisés par une transaction restante survivent,
+    // orphelins comme le reste. On prévient précisément de ce qui va rester
+    // orphelin vs. être supprimé, pour une décision éclairée.
     const nbTransactions = transactions.filter(
       (t) => t.acheteurId === id || t.cibleId === id || t.vendeurId === id,
     ).length;
@@ -268,13 +273,18 @@ function App() {
 
     const message =
       references.length > 0
-        ? `Cette société est référencée par ${references.join(", ")}. Ces éléments resteront après suppression, mais afficheront une société supprimée (pas de suppression en cascade). La supprimer quand même ?`
+        ? `Cette société est référencée par ${references.join(", ")}. Les transactions et lignes de totaux resteront après suppression, mais afficheront une société supprimée (pas de suppression en cascade) ; les comptes de cette société qui ne sont plus utilisés par aucune transaction seront en revanche supprimés automatiquement. La supprimer quand même ?`
         : "Supprimer cette société ?";
     if (!window.confirm(message)) return;
     try {
       await api.supprimerSociete(id);
       setSocietes((prev) => prev.filter((s) => s.id !== id));
       setErreur(null);
+      // Le serveur a pu purger des Comptes de cette société devenus
+      // orphelins (voir ComptesService.PurgerComptesOrphelins) : la liste
+      // locale doit être rechargée, sans quoi un Compte déjà supprimé côté
+      // serveur resterait affiché à tort dans l'onglet Comptes.
+      setComptes(await api.fetchComptes());
     } catch (e) {
       gererErreur(e, "Impossible de supprimer la société");
     }
